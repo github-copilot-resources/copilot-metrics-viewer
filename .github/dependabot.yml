@@ -10,3 +10,31 @@ updates:
    directory: "/"
    schedule:
      interval: weekly
+ - package-ecosystem: "npm"
+   directory: "/"
+   schedule:
+     interval: weekly
+   open-pull-requests-limit: 5
+   groups:
+     npm-test-security:
+       applies-to: security-updates
+       patterns:
+         - "happy-dom"
+         - "vitest"
+         - "@vitest/*"
+         - "esbuild"
+     npm-nuxt-security:
+       applies-to: security-updates
+       patterns:
+         - "nuxt"
+         - "@nuxt/*"
+     npm-other-security:
+       applies-to: security-updates
+       patterns:
+         - "*"
+     npm-dev-minor-patch:
+       applies-to: version-updates
+       dependency-type: development
+       update-types:
+         - minor
+         - patch
