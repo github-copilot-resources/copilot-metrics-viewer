@@ -50,8 +50,8 @@ vi.mock('../server/storage/user-day-metrics-storage', () => ({
 }));
 
 vi.mock('../server/services/github-copilot-usage-api', () => ({
-  fetchLatestReport: (...args: any[]) => mockFetchLatestReport(...args),
-  fetchRawUserDayRecords: (...args: any[]) => mockFetchRawUserDayRecords(...args),
+  fetchLatestReport: mockFetchLatestReport,
+  fetchRawUserDayRecords: mockFetchRawUserDayRecords,
 }));
 
 const mockFetchAllTeamMembers = vi.fn();
@@ -230,18 +230,24 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
     expect(mockGetUserDayMetrics).not.toHaveBeenCalled();
   });
 
-  it('includes pull request day_totals data in team reportData when available from report API', async () => {
-    mockGetUserDayMetrics.mockResolvedValue([
-      makeDayRecord('octocat', '2026-03-15'),
-      makeDayRecord('octokitten', '2026-03-15'),
-    ]);
+  it.each(['historical DB hit', 'historical DB miss', 'direct'])(
+    'does not expose organization-wide PR totals for a team (%s)',
+    async (mode) => {
+      const records = [
+        makeDayRecord('octocat', '2026-03-15'),
+        makeDayRecord('another-user', '2026-03-15'),
+      ];
+      mockGetUserDayMetrics.mockResolvedValue(mode === 'historical DB hit' ? records : []);
+      mockFetchRawUserDayRecords.mockResolvedValue(records);
+      if (mode === 'direct') delete process.env.DATABASE_URL;
 
-    const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
-    const result = await getMetricsDataV2(makeEvent(true));
+      const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+      const result = await getMetricsDataV2(makeEvent(true));
 
-    expect(result.reportData).toHaveLength(1);
-    expect(result.reportData[0]!.day).toBe('2026-03-15');
-    expect(result.reportData[0]!.pull_requests).toBeDefined();
-    expect(result.reportData[0]!.pull_requests?.total_created).toBe(4);
-  });
+      expect(result.reportData).toHaveLength(1);
+      expect(result.reportData[0]!.daily_active_users).toBe(1);
+      expect(result.reportData[0]!.pull_requests).toBeUndefined();
+      expect(mockFetchLatestReport).not.toHaveBeenCalled();
+    },
+  );
 });
