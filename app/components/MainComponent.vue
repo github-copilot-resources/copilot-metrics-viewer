@@ -236,7 +236,7 @@ v-if="item === 'copilot chat'" :metrics="metrics"
             <PullRequestViewer v-if="item === 'pull requests'" :report-data="reportData" :date-range-description="dateRangeDescription" />
             <AgentModeViewer v-if="item === 'models'" :original-metrics="originalMetrics" :date-range="dateRange" :date-range-description="dateRangeDescription" :report-data="reportData" />
             <SeatsAnalysisViewer
-              v-if="item === 'seat analysis'"
+              v-if="item === 'seat analysis' && !seatsLoadError"
               :seats="seats"
               :summary="seatsSummary"
               :total-seats-count="seatsTotalCount"
@@ -246,6 +246,15 @@ v-if="item === 'copilot chat'" :metrics="metrics"
               :seats-history="seatsHistory"
               @page-change="handleSeatsPageChange"
             />
+            <v-alert
+              v-if="item === 'seat analysis' && seatsLoadError"
+              type="error"
+              variant="tonal"
+              class="ma-4"
+            >
+              {{ seatsLoadError }}
+              <v-btn variant="text" @click="fetchSeats">Retry</v-btn>
+            </v-alert>
             <UserMetricsViewer
               v-if="item === 'user metrics' && !userMetricsLoadError"
               :user-metrics="userMetrics"
@@ -281,7 +290,7 @@ v-if="item === 'api response'" :metrics="metrics" :original-metrics="originalMet
           </v-card>
         </v-window-item>
         <v-alert
-          v-show="(metricsReady && metrics.length == 0 && tab !== 'seat analysis' && tab !== 'user metrics' && tab !== 'my usage' && tab !== 'billing') || (seatsReady && seats.length == 0 && tab === 'seat analysis') || (userMetricsReady && !userMetricsLoadError && userMetrics.length == 0 && tab === 'user metrics')"
+          v-show="(metricsReady && metrics.length == 0 && tab !== 'seat analysis' && tab !== 'user metrics' && tab !== 'my usage' && tab !== 'billing') || (seatsReady && !seatsLoadError && seats.length == 0 && tab === 'seat analysis') || (userMetricsReady && !userMetricsLoadError && userMetrics.length == 0 && tab === 'user metrics')"
           density="compact" text="No data available to display" title="No data" type="warning" />
       </v-window>
 
@@ -515,18 +524,28 @@ export default defineNuxtComponent({
         }
       }
     },
+    async fetchSeats() {
+      this.seatsReady = false;
+      this.seatsLoadError = undefined;
+      const { data, error, execute } = this.seatsFetch;
+      try {
+        await execute();
+        if (error.value) {
+          this.seatsLoadError = 'Unable to load seat data. Please try again.';
+        } else if (data.value) {
+          this.seatsCurrentPage = data.value.page || this.seatsCurrentPage;
+        }
+      } catch {
+        this.seatsLoadError = 'Unable to load seat data. Please try again.';
+      } finally {
+        this.seatsReady = true;
+      }
+    },
     /** Handle page navigation from SeatsAnalysisViewer paginator */
     async handleSeatsPageChange(page: number) {
-      const { data: seatsData, error: seatsError, execute } = this.seatsFetch;
       // Update setup ref so the reactive query re-evaluates with the new page
       (this as any).seatsCurrentPage = page;
-      await execute();
-      if (!seatsError.value) {
-        const resp = seatsData.value;
-        if (resp) {
-          this.seatsCurrentPage = resp.page         || page;
-        }
-      }
+      await this.fetchSeats();
     },
     /** Fetch seats and user-metrics history (DB / historical mode) */
     async fetchHistory() {
@@ -558,6 +577,7 @@ export default defineNuxtComponent({
       originalMetrics: [] as CopilotMetrics[],
       reportData: [] as ReportDayTotals[],
       seatsReady: false,
+      seatsLoadError: undefined as string | undefined,
       seatsCurrentPage: 1,
       seatsPerPage:     300,
       seatsHistory:     [] as SeatHistoryEntry[],
@@ -681,20 +701,8 @@ export default defineNuxtComponent({
 
       await this.fetchMetrics();
 
-      const { data: seatsData, error: seatsError, execute: executeSeats } = this.seatsFetch;
-
       if (!this.signInRequired) {
-        await executeSeats();
-
-        if (seatsError.value) {
-          this.processError(seatsError.value as H3Error);
-        } else {
-          const resp = seatsData.value;
-          if (resp) {
-            this.seatsCurrentPage = resp.page         || 1;
-          }
-          this.seatsReady = true;
-        }
+        await this.fetchSeats();
 
         await this.fetchUserMetrics();
 
