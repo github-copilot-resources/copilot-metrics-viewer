@@ -1,3 +1,5 @@
+import { createLogger } from '../utils/logger';
+
 /**
  * GET /api/billing-credits-by-user — admin only
  *
@@ -16,9 +18,9 @@
  *   - max 50 logins per request (HTTP query length + rate-limit safety)
  *   - 8 concurrent fan-out fetches inside one request
  *
- * Mock mode: returns the same billing-credits.json fixture as
- * /api/billing-credits — the mock already has user-tagged items, so the
- * frontend can render the per-user table without round-tripping logins.
+ * Mock mode: uses a separate synthetic attribution demo fixture,
+ * not the live-shaped aggregate baseline. Its per-user attribution has not
+ * been verified against a real billing export.
  *
  * Auth: same admin gate as /api/billing-credits.
  *
@@ -39,15 +41,16 @@ import {
 import {
   billingUsernamesForMetricsLogins,
   parseBillingUserAliases,
+  type BillingUserAliases,
 } from '../../shared/utils/billing-user-identity';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-import mockBilling from '../../public/mock-data/billing-credits.json';
+import mockBilling from '../../public/mock-data/billing-credits-synthetic-attribution-demo.json';
 
 const CONCURRENCY = 8;
 const MAX_LOGINS_PER_CALL = 50;
 
 export default defineEventHandler(async (event): Promise<BillingCreditsResponse> => {
-  const logger = console;
+  const logger = createLogger('billing-credits-by-user', event.context);
   const query = getQuery(event);
   const options = Options.fromQuery(query);
   const config = useRuntimeConfig(event);
@@ -80,6 +83,16 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     throw createError({
       statusCode: 400,
       statusMessage: `Too many logins (${requestedLogins.length}); cap is ${MAX_LOGINS_PER_CALL} per call. Split the request into multiple pages.`,
+    });
+  }
+
+  let aliases: BillingUserAliases;
+  try {
+    aliases = parseBillingUserAliases(process.env.NUXT_BILLING_USER_ALIASES);
+  } catch {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Invalid NUXT_BILLING_USER_ALIASES configuration. Ask the deployment administrator to correct the billing identity mapping.',
     });
   }
 
@@ -211,7 +224,6 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
   });
 
   const tagged: BillingUsageItem[] = [];
-  const aliases = parseBillingUserAliases(process.env.NUXT_BILLING_USER_ALIASES);
   let timePeriod: BillingCreditsResponse['timePeriod'] = { year: 0, month: 0 };
   let orgSlug: string | undefined;
   let entSlug: string | undefined;
@@ -230,13 +242,14 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
       }
     } catch (err) {
       failures++;
-      logger.warn(`billing-credits-by-user: ${billingUsername} fan-out failed`, err);
+      logger.warn('User billing credits fan-out failed', err);
     }
   }
 
-  const fetchTargets = requestedLogins.flatMap(login =>
-    billingUsernamesForMetricsLogins([login], aliases).map(billingUsername => ({ login, billingUsername }))
-  );
+  const fetchTargets = billingUsernamesForMetricsLogins(requestedLogins, aliases).map(billingUsername => ({
+    login: Object.hasOwn(aliases, billingUsername) ? aliases[billingUsername]! : billingUsername,
+    billingUsername,
+  }));
 
   let cursor = 0;
   async function worker(): Promise<void> {
@@ -248,10 +261,10 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, fetchTargets.length) }, () => worker()));
 
-  if (failures > 0 && tagged.length === 0) {
+  if (failures > 0) {
     throw createError({
       statusCode: 502,
-      statusMessage: `All ${failures} per-user billing fan-out requests failed. Check the billing PAT scopes and SSO authorization.`,
+      statusMessage: 'Per-user billing is incomplete because an upstream request failed. Retry or ask the administrator to check the billing credential.',
     });
   }
 
@@ -259,6 +272,7 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     timePeriod,
     organization: orgSlug,
     enterprise: entSlug,
+    identityReconciliation: 'unknown',
     usageItems: tagged,
   } as BillingCreditsResponse;
 });
@@ -267,6 +281,6 @@ function parseLogins(raw: unknown): string[] {
   if (!raw) return [];
   const str = Array.isArray(raw) ? raw.join(',') : String(raw);
   return Array.from(new Set(
-    str.split(',').map(s => s.trim()).filter(Boolean)
+    str.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
   ));
 }

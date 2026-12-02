@@ -78,7 +78,7 @@ describe('initializeProxyAgent', () => {
     delete process.env.CUSTOM_CA_PATH;
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     initializeProxyAgent();
-    expect(info.mock.calls[0]![0]).not.toMatch(/user|pa%2Fss|sensitive/);
+    expect(info.mock.calls.flat().join(' ')).not.toMatch(/user|pa%2Fss|sensitive/);
     info.mockRestore();
   });
 

@@ -1,3 +1,5 @@
+import { createLogger } from '../../utils/logger';
+
 /**
  * Admin endpoint to manually trigger data sync
  * POST /api/admin/sync
@@ -18,7 +20,7 @@ import {
 import { runBillingCsvIngester } from '../../services/billing-csv-ingester';
 
 export default defineEventHandler(async (event) => {
-  const logger = console;
+  const logger = createLogger('admin-sync', event.context);
   const query = getQuery(event);
   let rawBody = await readBody(event).catch(() => ({}));
   // If body wasn't parsed as an object (e.g. missing Content-Type header), try JSON.parse
@@ -78,7 +80,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 400, statusMessage: 'date parameter required for sync-date action' });
         }
 
-        logger.info(`Syncing metrics for ${date}`);
+        logger.info('Syncing metrics for requested date');
         const result = await syncMetricsForDate({
           scope: options.scope!,
           identifier,
@@ -97,7 +99,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 400, statusMessage: 'since and until parameters required for sync-range action' });
         }
 
-        logger.info(`Syncing metrics from ${options.since} to ${options.until}`);
+        logger.info('Syncing metrics for requested range');
         const results = await syncMetricsForDateRange(
           options.scope!,
           identifier,
@@ -126,7 +128,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 400, statusMessage: 'since and until parameters required for sync-gaps action' });
         }
 
-        logger.info(`Syncing gaps from ${options.since} to ${options.until}`);
+        logger.info('Syncing gaps for requested range');
         const { results, gapsDetected, outsideWindow } = await syncGaps(
           options.scope!,
           identifier,
@@ -153,7 +155,7 @@ export default defineEventHandler(async (event) => {
       case 'sync-last-28':
       case 'sync-bulk': {  // backward-compatible alias
         // Bulk download latest 28-day report and store all new days
-        logger.info(`Running bulk sync for ${options.scope}:${options.githubOrg || options.githubEnt}`);
+        logger.info('Running bulk sync');
         const bulkResult = await syncBulk(
           options.scope!,
           identifier,
@@ -177,7 +179,7 @@ export default defineEventHandler(async (event) => {
           return { action: 'retry-failed', retried: 0, successCount: 0, failureCount: 0, results: [] };
         }
 
-        logger.info(`Retrying ${failed.length} failed sync(s) for ${options.scope}:${identifier}`);
+        logger.info('Retrying failed syncs', { count: failed.length });
         const results = [];
         for (const entry of failed) {
           const r = await syncMetricsForDate({
@@ -208,7 +210,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 400, statusMessage: 'organization or enterprise identifier required' });
         }
         const removed = await clearFailedSyncsForScope(scope, identifier, options.githubTeam);
-        logger.info(`Cleared ${removed} failed sync row(s) for ${scope}:${identifier}`);
+        logger.info('Cleared failed sync rows', { count: removed });
         await auditSync();
         return { action: 'clear-failed', removed };
       }
