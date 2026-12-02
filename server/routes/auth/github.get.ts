@@ -1,3 +1,4 @@
+import { emitAuditEvent } from '../../utils/audit';
 import { createLogger } from '../../utils/logger'
 
 const logger = createLogger('auth-github')
@@ -32,6 +33,13 @@ export default defineOAuthGitHubEventHandler({
         expires_at: new Date(Date.now() + tokens.expires_in * 1000)
       }
     })
+
+    await emitAuditEvent('auth.login.success', {
+      action: 'login',
+      outcome: 'allow',
+      target: user.login,
+      detail: { provider: 'github' },
+    }, event)
 
     // If a default org/ent is pinned via env var, go straight to the home page.
     const defaultOrg = config.public.githubOrg || config.public.githubEnt
@@ -75,7 +83,12 @@ export default defineOAuthGitHubEventHandler({
     return sendRedirect(event, appURL('/select-org', event))
   },
   // Optional, will return a json error and 401 status code by default
-  onError(event, error) {
+  async onError(event, error) {
+    await emitAuditEvent('auth.login.error', {
+      action: 'login',
+      outcome: 'deny',
+      detail: { provider: 'github' },
+    }, event)
     logger.error('GitHub OAuth error:', { requestId: event.context.requestId }, error)
     return sendRedirect(event, getAppBaseURL(event))
   },

@@ -43,6 +43,7 @@ import {
 import { buildBillingApiUrl } from '../utils/billing-url';
 import { aggregateBillingSpend, type BillingUsageItem } from '../utils/billing-spend-aggregator';
 import { isUsageAdminForEvent } from '../utils/usage-admin';
+import { emitAuditEvent } from '../utils/audit';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 import mockUsersOrg28Day from '../../public/mock-data/new-api/organization-users-28-day-report.json';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -158,6 +159,12 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
     if (!myLogin || requestedLogin.toLowerCase() !== myLogin.toLowerCase()) {
       const isAdmin = await isUsageAdminForEvent(event);
       if (!isAdmin) {
+        await emitAuditEvent('user_data.denied', {
+          action: 'view',
+          outcome: 'deny',
+          target: requestedLogin,
+          detail: { scope: options.scope },
+        }, event);
         throw createError({
           statusCode: 403,
           statusMessage: 'Forbidden: only usage admins can view another user\'s activity.',
@@ -176,6 +183,21 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
   const responseShell = {
     user: { login: myLogin, email: myEmail },
     viewingAsAdmin,
+  };
+
+  const auditViewed = async (result: MyUsageResponse): Promise<MyUsageResponse> => {
+    if (viewingAsAdmin) {
+      await emitAuditEvent('user_data.viewed', {
+        action: 'view',
+        outcome: 'allow',
+        target: requestedLogin,
+        detail: {
+          scope: options.scope,
+          requestedLogin,
+        },
+      }, event);
+    }
+    return result;
   };
 
   // ── Mock mode ──────────────────────────────────────────────────────────────
@@ -232,7 +254,7 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
           ],
         };
 
-    return { ...responseShell, totals, dayRecords, spend: mockSpend };
+    return auditViewed({ ...responseShell, totals, dayRecords, spend: mockSpend });
   }
 
   // ── Live API fetch ─────────────────────────────────────────────────────────
@@ -311,7 +333,7 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
     } else if (spend && 'warning' in spend) {
       baseResponse.spendWarning = spend.warning;
     }
-    return baseResponse;
+    return auditViewed(baseResponse);
   } catch (error: unknown) {
     logger.error('Error fetching my-usage:', error);
     const status = typeof error === 'object' && error && 'statusCode' in error

@@ -38,6 +38,10 @@ The application supports two operating modes:
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for setup instructions for each mode.
 
+## Security audit logging
+
+Set `NUXT_AUDIT_LOG_ENABLED=true` to emit best-effort, single-line JSON audit events to server stdout; the default is disabled. Events include logins or email addresses, target users, IP addresses, and request metadata: restrict access to logs and set retention according to your privacy policy. `sourceIp`, when available, is the direct socket peer, which may be a reverse proxy; forwarded IP and request ID headers are not trusted as identity evidence. Successful user-metrics, seats, billing, and admin drill-down reads are recorded after retrieval; OAuth errors and authorization denials are also recorded. Audit logging does not cover every endpoint or replace access controls. Never put credentials in query parameters or audit detail values.
+
 ## Application Overview
 
 The GitHub Copilot Metrics Viewer provides comprehensive analytics through an intuitive dashboard interface:
@@ -172,7 +176,7 @@ Visible to every authenticated user when any auth provider is configured (`NUXT_
 ### Billing (admin)
 Aggregate AI credit billing breakdown by model, SKU, cost center, and repository — pulled from the GitHub Billing API (`/organizations/{org}/settings/billing/ai_credit/usage` and `/enterprises/{ent}/settings/billing/ai_credit/usage`). Also includes a **per-user breakdown table** that joins the org's user list with each user's billing spend (lazy-loaded one page at a time), with "Top spenders" and "Top CLI token users" charts.
 
-**Global Top spenders:** the admin-only Billing CSV ranking covers the entire configured billing enterprise and selected period, independently of the lazy-loaded table or metrics roster. It ranks the top ten by net cost; fully discounted periods with zero net leaders are re-ranked globally by gross cost. The heading and tooltips identify the selected metric. Empty or zero-spend periods show no bars. This requires ingested CSV coverage; live billing and individual user pages are never substituted for a global ranking. The API's `metric=auto` opts into this behavior and returns the selected `metric`; explicit `netAmount`, `grossAmount`, and `credits` rankings retain their meaning.
+**Global Top spenders:** the admin-only Billing CSV ranking covers the entire configured billing enterprise and selected period, independently of the lazy-loaded table or metrics roster. It ranks the top ten by net cost; fully discounted periods with zero net leaders are re-ranked globally by gross cost. The heading and tooltips identify the selected metric. A completed CSV ingest must cover the entire selected period; otherwise the chart explains the missing coverage and links to the Admin Panel and setup instructions. A successfully ingested period with no positive spend shows no bars. The separate live billing and individual user pages are never substituted for a global ranking. The API's `metric=auto` opts into this behavior and returns the selected `metric`; explicit `netAmount`, `grossAmount`, and `credits` rankings retain their meaning.
 
 **Visibility:**
 1. **When `NUXT_GITHUB_BILLING_TOKEN` is *not* configured** — the tab is shown to every dashboard user, but renders only a configuration-help placeholder (no data is fetched). This is a discoverability aid so operators learn the feature exists.
@@ -223,6 +227,9 @@ membership (24-hour freshness). It is an internal prerequisite for bounded billi
 sorting, not a new billing UI/API; virtual reports-to membership remains unavailable.
 
 When the cache covers the selected window, the Billing tab serves data from the DB and shows a small "Source: local cache" chip with the last-synced timestamp. When the window is partially or not covered, it falls back to the live API automatically.
+
+For a single-month window with a positive CSV quota, the admin Billing tab shows the enterprise **Monthly quota** and the selected window's **Used % of quota**. The quota is the most frequent `total_monthly_quota` across enterprise rows in the selected window (the smaller value wins ties), not a sum; this tolerates occasional inflated historical duplicate-key rows. Usage is gross `aic_quantity` in AI credits, including discounted usage, rather than native request quantities or net charges. Filters narrow usage but not the enterprise quota. Partial-month windows show partial usage against the monthly quota; multi-month windows, zero or absent quotas, and live API data omit these tiles. The CSV fixture does not establish the quota's units; this comparison assumes GitHub reports it in AI credits.
+
 
 **Triggering an ingest** (admin panel → Billing CSV ingest):
 - Pick a date range (defaults to last 30 days through today)
