@@ -200,6 +200,20 @@
                 </div>
               </v-card-text>
             </v-card>
+            <v-card v-if="monthlyQuota" variant="tonal" color="cyan-darken-2" min-width="180">
+              <v-card-text>
+                <div class="text-caption">Monthly quota</div>
+                <div class="text-h5 font-weight-bold">{{ monthlyQuota.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</div>
+                <div class="text-caption text-medium-emphasis mt-1">Enterprise AI credits · monthly</div>
+              </v-card-text>
+            </v-card>
+            <v-card v-if="monthlyQuota && quotaUsedPercent != null" variant="tonal" color="cyan-darken-2" min-width="180">
+              <v-card-text>
+                <div class="text-caption">Used % of quota</div>
+                <div class="text-h5 font-weight-bold">{{ quotaUsedPercent.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}%</div>
+                <div class="text-caption text-medium-emphasis mt-1">Gross AI credits · {{ rangeLabel }}</div>
+              </v-card-text>
+            </v-card>
             <v-card variant="tonal" color="green" min-width="180">
               <v-card-text>
                 <div class="text-caption d-flex align-center">
@@ -801,6 +815,11 @@ export default defineComponent({
       return '';
     });
 
+    const monthlyQuota = computed(() => data.value?.monthlyQuota && data.value.monthlyQuota > 0 ? data.value.monthlyQuota : null);
+    const quotaUsedPercent = computed(() => {
+      const used = data.value?.quotaUsedCredits;
+      return monthlyQuota.value && used != null && Number.isFinite(used) ? used / monthlyQuota.value * 100 : null;
+    });
     const totalCredits = computed(() => sumBillingCreditsUsed(items.value));
     const totalGrossAmount = computed(() =>
       items.value.reduce((s, i) => s + (i.grossAmount || 0), 0)
@@ -1014,7 +1033,7 @@ export default defineComponent({
       data, pending, error, items, periodLabel,
       selectedMonth, currentMonthIso, shiftMonth, isCurrentMonth,
       monthView, rangeLabel,
-      totalCredits, totalGrossAmount, totalNetAmount,
+      totalCredits, totalGrossAmount, totalNetAmount, monthlyQuota, quotaUsedPercent,
       errorReason, headers,
       perUserRows, searchedPerUserRows, perUserPageRows, perUserSearch, perUserHeaders, tableOptions,
       perUserLoading, loadedLoginsCount, onTableOptions, checkedUsersHaveNoSpend,

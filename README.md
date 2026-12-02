@@ -164,6 +164,9 @@ sorting, not a new billing UI/API; virtual reports-to membership remains unavail
 
 When the cache covers the selected window, the Billing tab serves data from the DB and shows a small "Source: local cache" chip with the last-synced timestamp. When the window is partially or not covered, it falls back to the live API automatically.
 
+For a single-month window with a positive CSV quota, the admin Billing tab shows the enterprise **Monthly quota** and the selected window's **Used % of quota**. The quota is the most frequent `total_monthly_quota` across enterprise rows in the selected window (the smaller value wins ties), not a sum; this tolerates occasional inflated historical duplicate-key rows. Usage is gross `aic_quantity` in AI credits, including discounted usage, rather than native request quantities or net charges. Filters narrow usage but not the enterprise quota. Partial-month windows show partial usage against the monthly quota; multi-month windows, zero or absent quotas, and live API data omit these tiles. The CSV fixture does not establish the quota's units; this comparison assumes GitHub reports it in AI credits.
+
+
 **Triggering an ingest** (admin panel → Billing CSV ingest):
 - Pick a date range (defaults to last 30 days through today)
 - Leave **"Skip already-ingested ranges"** checked to fetch only the gaps in your selected window — re-running for an overlapping range becomes cheap
