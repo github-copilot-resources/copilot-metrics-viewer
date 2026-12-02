@@ -143,7 +143,7 @@ export function resolveWindow(input: {
 
   if (d !== undefined) {
     if (m === undefined) throw new Error('Cannot specify day without month');
-    if (d < 1 || d > 31) throw new Error(`Invalid day: ${d}`);
+    if (d < 1 || d > new Date(Date.UTC(y, m, 0)).getUTCDate()) throw new Error(`Invalid day: ${d}`);
     const date = `${y}-${pad(m)}-${pad(d)}`;
     return { startDate: date, endDate: date, timePeriod: { year: y, month: m, day: d } };
   }
