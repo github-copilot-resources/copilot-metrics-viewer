@@ -10,6 +10,7 @@ import { clearFailedSyncsForScope, getFailedSyncsForScope } from '../../storage/
 import { Options } from '@/model/Options';
 import { isMockMode } from '../../services/github-copilot-usage-api-mock';
 import { requireUsageAdmin } from '../../utils/usage-admin';
+import { emitAuditEvent } from '../../utils/audit';
 import {
   createBillingCsvJob,
   cancelInFlightBillingCsvJobs,
@@ -57,6 +58,20 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 401, statusMessage: 'Authorization header required' });
     }
 
+    const identifier = options.githubOrg || options.githubEnt || 'unknown';
+    const auditSync = () => emitAuditEvent('admin.sync.triggered', {
+      action,
+      outcome: 'allow',
+      target: identifier,
+      detail: {
+        scope: options.scope,
+        team: options.githubTeam,
+        date,
+        since: options.since,
+        until: options.until,
+      },
+    }, event);
+
     // Handle different sync actions
     switch (action) {
       case 'sync-date': {
@@ -68,12 +83,13 @@ export default defineEventHandler(async (event) => {
         logger.info('Syncing metrics for requested date');
         const result = await syncMetricsForDate({
           scope: options.scope!,
-          identifier: options.githubOrg || options.githubEnt || 'unknown',
+          identifier,
           date,
           teamSlug: options.githubTeam,
           headers
         });
 
+        await auditSync();
         return { action: 'sync-date', result };
       }
 
@@ -86,7 +102,7 @@ export default defineEventHandler(async (event) => {
         logger.info('Syncing metrics for requested range');
         const results = await syncMetricsForDateRange(
           options.scope!,
-          options.githubOrg || options.githubEnt || 'unknown',
+          identifier,
           options.since,
           options.until,
           headers,
@@ -96,6 +112,7 @@ export default defineEventHandler(async (event) => {
         const successCount = results.filter(r => r.success).length;
         const failureCount = results.filter(r => !r.success).length;
 
+        await auditSync();
         return {
           action: 'sync-range',
           totalDays: results.length,
@@ -114,7 +131,7 @@ export default defineEventHandler(async (event) => {
         logger.info('Syncing gaps for requested range');
         const { results, gapsDetected, outsideWindow } = await syncGaps(
           options.scope!,
-          options.githubOrg || options.githubEnt || 'unknown',
+          identifier,
           options.since,
           options.until,
           headers,
@@ -124,6 +141,7 @@ export default defineEventHandler(async (event) => {
         const successCount = results.filter(r => r.success).length;
         const failureCount = results.filter(r => !r.success).length;
 
+        await auditSync();
         return {
           action: 'sync-gaps',
           gapsDetected,
@@ -140,11 +158,12 @@ export default defineEventHandler(async (event) => {
         logger.info('Running bulk sync');
         const bulkResult = await syncBulk(
           options.scope!,
-          options.githubOrg || options.githubEnt || 'unknown',
+          identifier,
           headers,
           options.githubTeam
         );
 
+        await auditSync();
         return {
           action: 'sync-last-28',
           ...bulkResult
@@ -153,10 +172,10 @@ export default defineEventHandler(async (event) => {
 
       case 'retry-failed': {
         // Re-attempt every sync_status row in 'failed' state for this scope.
-        const identifier = options.githubOrg || options.githubEnt || 'unknown';
         const failed = await getFailedSyncsForScope(options.scope!, identifier, options.githubTeam);
 
         if (failed.length === 0) {
+          await auditSync();
           return { action: 'retry-failed', retried: 0, successCount: 0, failureCount: 0, results: [] };
         }
 
@@ -174,6 +193,7 @@ export default defineEventHandler(async (event) => {
         }
 
         const successCount = results.filter(r => r.success).length;
+        await auditSync();
         return {
           action: 'retry-failed',
           retried: failed.length,
@@ -191,6 +211,7 @@ export default defineEventHandler(async (event) => {
         }
         const removed = await clearFailedSyncsForScope(scope, identifier, options.githubTeam);
         logger.info('Cleared failed sync rows', { count: removed });
+        await auditSync();
         return { action: 'clear-failed', removed };
       }
 
@@ -242,6 +263,18 @@ export default defineEventHandler(async (event) => {
           throw e;
         }
 
+        await auditSync();
+        await emitAuditEvent('admin.billing_csv.triggered', {
+          action,
+          outcome: 'allow',
+          target: enterprise,
+          detail: {
+            jobId: job.id,
+            startDate,
+            endDate,
+          },
+        }, event);
+
         // Fire-and-forget. The ingester catches all errors and records them
         // on the job row; we just need to make sure unhandled rejections
         // don't crash the process.
@@ -278,6 +311,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 503, statusMessage: 'NUXT_BILLING_ENTERPRISE not configured' });
         }
         const cancelled = await cancelInFlightBillingCsvJobs(enterprise);
+        await auditSync();
         return { action, cancelled };
       }
 
@@ -293,6 +327,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 400, statusMessage: 'jobId (positive integer) required' });
         }
         const dismissed = await dismissBillingCsvJob(jobId);
+        await auditSync();
         return { action, jobId, dismissed };
       }
 
