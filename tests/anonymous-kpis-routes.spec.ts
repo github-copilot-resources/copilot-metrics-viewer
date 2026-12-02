@@ -134,7 +134,8 @@ describe('anonymous KPIs through real route, session and row boundaries', () => 
     const response = await request('user-metrics?scope=organization&githubOrg=synthetic-org&since=2026-01-01&until=2026-01-09');
     expect(await response.json()).toHaveLength(1);
     expect(JSON.parse(response.headers.get('x-copilot-user-summary') ?? 'null')?.total_users).toBe(2);
-    expect(fixtures.users).toHaveBeenCalledWith('organization', 'synthetic-org', '2026-01-01', '2026-01-09');
+    // Non-admins are paged in SQL down to their own login.
+    expect(fixtures.users).toHaveBeenCalledWith('organization', 'synthetic-org', '2026-01-01', '2026-01-09', { limit: 1, offset: 0, userLogin: 'synthetic-self' });
     expect(fixtures.report).not.toHaveBeenCalled();
   });
   it('filters an authorized team before summarizing and never includes other users in self-only rows', async () => {

@@ -8,6 +8,9 @@
  *   3. Grouping the filtered records by day
  *   4. Summing each day's values across all team members
  *
+ * The per-user records lack pull request totals. Org/enterprise totals must not
+ * be substituted because they include activity outside the requested team.
+ *
  * The resulting OrgReport has the same structure as a standard aggregated
  * report and can flow through the existing transform pipeline unchanged.
  */

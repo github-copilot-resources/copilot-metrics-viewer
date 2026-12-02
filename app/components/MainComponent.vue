@@ -312,6 +312,7 @@ import type { UserMetricsHistoryEntry } from '#server/storage/user-metrics-stora
 import type { H3Error } from 'h3'
 import { parseSeatsSummary, parseUserSummaryHeader, USER_SUMMARY_HEADER, type UserSummary } from '#shared/utils/anonymous-kpis';
 import { currentKpiResponse, kpiResponseKey } from '../utils/anonymousKpis';
+import { fetchRemainingUserPages } from '../utils/userMetricsPaging';
 
 //Components
 import MetricsViewer from './MetricsViewer.vue'
@@ -529,6 +530,11 @@ export default defineNuxtComponent({
     /** Fetch seats and user-metrics history (DB / historical mode) */
     async fetchHistory() {
       const options = Options.fromRoute(this.route);
+      if (options.isDataMocked) {
+        this.seatsHistory = [];
+        this.userMetricsHistory = [];
+        return;
+      }
       const params  = options.toParams();
       const qs      = new URLSearchParams(params).toString();
 
@@ -841,13 +847,20 @@ export default defineNuxtComponent({
       const options = Options.fromRoute(route.value, dateRange.value.since, dateRange.value.until);
       return options.toParams();
     });
+    const requestFetch = useRequestFetch();
     const userMetricsFetch = useFetch<UserMetricsPayload>('/api/user-metrics', {
       server: true,
       immediate: false,
       query: userMetricsQuery,
-      onResponse({ response, request }) {
+      async onResponse({ response, request }) {
         if (!response.ok) return;
         if (!Array.isArray(response._data)) throw createError({ statusCode: 502, statusMessage: 'Invalid user metrics response' });
+        const rows = response._data as UserTotals[];
+        // The API pages users (bounded server memory); the dashboard needs the full roster.
+        rows.push(...await fetchRemainingUserPages<UserTotals>(
+          response.headers, userMetricsQuery.value,
+          query => requestFetch<UserTotals[]>('/api/user-metrics', { query }),
+        ));
         let summary: UserSummary | null = null;
         try {
           summary = parseUserSummaryHeader(response.headers.get(USER_SUMMARY_HEADER));
@@ -856,7 +869,7 @@ export default defineNuxtComponent({
           console.warn('Invalid anonymous user summary; scope-wide KPIs unavailable');
         }
         response._data = {
-          rows: response._data as UserTotals[], summary, requestKey: kpiResponseKey(request),
+          rows, summary, requestKey: kpiResponseKey(request),
         } satisfies UserMetricsPayload;
       },
     });

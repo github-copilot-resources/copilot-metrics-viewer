@@ -11,6 +11,11 @@ for (const scenario of mockRouteScenarios) {
     const origin = new URL(testInfo.project.use.baseURL!).origin
     const pageErrors: string[] = []
     const serverErrors: string[] = []
+    const historyRequests: string[] = []
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname
+      if (path === '/api/seats-history' || path === '/api/user-metrics-history') historyRequests.push(path)
+    })
     page.on('pageerror', error => pageErrors.push(error.message))
     page.on('response', response => {
       if (new URL(response.url()).origin === origin && response.status() >= 400) {
@@ -66,6 +71,7 @@ for (const scenario of mockRouteScenarios) {
     await page.waitForLoadState('networkidle')
     expect(pageErrors, 'no uncaught page errors').toEqual([])
     expect(serverErrors, 'no failed local API or asset responses').toEqual([])
+    expect(historyRequests, 'mock routes do not query historical storage').toEqual([])
     await page.screenshot({ path: testInfo.outputPath(`${scenario.id}.png`), fullPage: true })
   })
 }

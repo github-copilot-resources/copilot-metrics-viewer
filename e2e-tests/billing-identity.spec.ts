@@ -177,3 +177,39 @@ test('keeps paged identity checks unknown, uses actual sorted rows, and distingu
   await expect(error).toHaveCount(0);
   await expect(row(users[0]!)).toContainText('$1.70');
 });
+
+test('searching users reaches matches outside the first page and loads only their billing', async ({ page }) => {
+  const users = Array.from({ length: 60 }, (_, i) => `fake-user-${String(i).padStart(3, '0')}`);
+  const batches: string[][] = [];
+  await page.route('https://api.github.com/**', route => route.abort());
+  await page.route(/\/api\/billing-credits\?/, route => route.fulfill({
+    json: { timePeriod: {}, usageItems: [{ grossAmount: 100, netAmount: 100, netQuantity: 1000 }] },
+  }));
+  await page.route('**/api/user-metrics?**', route => route.fulfill({ json: users.map(login => ({ login })) }));
+  await page.route('**/api/billing-credits-top-users?**', route => route.fulfill({
+    json: { metric: 'grossAmount', timePeriod: {}, users: [] },
+  }));
+  await page.route('**/api/billing-credits-by-user?**', route => {
+    const logins = new URL(route.request().url()).searchParams.get('logins')?.split(',') ?? [];
+    batches.push(logins);
+    return route.fulfill({
+      json: { timePeriod: {}, identityReconciliation: 'unknown', usageItems: logins.map(user => ({
+        user, netQuantity: 5, grossAmount: 10, netAmount: 10,
+      })) },
+    });
+  });
+  await page.goto('/orgs/fake-org?mock=true', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('tab', { name: 'billing', exact: true }).click();
+  const table = page.locator('.v-card').filter({
+    has: page.locator('.v-card-title').filter({ hasText: 'Per-user breakdown' }),
+  }).last();
+  await expect(table).toContainText('25 of 60 loaded');
+  await page.getByTestId('billing-per-user-search').getByRole('textbox').fill('FAKE-USER-057');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr').first()).toContainText('fake-user-057');
+  await expect(table.locator('tbody tr').first()).toContainText('$10.00');
+  expect(batches.at(-1)).toEqual(['fake-user-057']);
+  await page.getByTestId('billing-per-user-search').getByRole('textbox').fill('nobody-matches');
+  await expect(table.locator('tbody tr')).toHaveCount(1); // Vuetify "no data" row
+  await expect(table).toContainText('No data available');
+});
