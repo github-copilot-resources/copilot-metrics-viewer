@@ -34,6 +34,7 @@ import { createLogger } from '../utils/logger';
 
 import { Options } from '@/model/Options';
 import { requireUsageAdmin } from '../utils/usage-admin';
+import { emitAuditEvent } from '../utils/audit';
 import { buildBillingApiUrl } from '../utils/billing-url';
 import {
   decideSource,
@@ -99,6 +100,25 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     return mockBilling as BillingCreditsResponse;
   }
 
+  const auditViewed = async (result: BillingCreditsResponse): Promise<BillingCreditsResponse> => {
+    await emitAuditEvent('billing.viewed', {
+      action: 'view',
+      outcome: 'allow',
+      target: options.githubOrg || options.githubEnt || 'unknown',
+      detail: {
+        scope: options.scope,
+        year: query.year,
+        month: query.month,
+        day: query.day,
+        model: query.model,
+        product: query.product,
+        costCenterId: query.cost_center_id,
+        user: query.user,
+      },
+    }, event);
+    return result;
+  };
+
   // ── DB-first read path (Phase B) ───────────────────────────────────────────
   // If the CSV ingest has materialized a job whose [start_date, end_date]
   // window covers the requested period, serve the aggregate from Postgres
@@ -134,13 +154,13 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
           setResponseHeader(event, 'X-Data-Source-Synced-At', decision.lastIngestAt);
         }
         setResponseHeader(event, 'X-Data-Source-Reason', decision.reason);
-        return await aggregateForBilling(dbEnterprise, window, {
+        return auditViewed(await aggregateForBilling(dbEnterprise, window, {
           user: query.user ? String(query.user) : undefined,
           model: query.model ? String(query.model) : undefined,
           // product → SKU is non-trivial (multiple SKUs per product); we only
           // filter on it when the caller specifically asks for a known SKU.
           sku: query.sku ? String(query.sku) : undefined,
-        });
+        }));
       }
       // decision.source === 'live' falls through to the live fetch below.
       // Record why so curl users can see in the response headers.
@@ -257,7 +277,7 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     const response = await $fetch<BillingCreditsResponse>(urlWithParams, {
       headers: ghHeaders,
     });
-    return response;
+    return auditViewed(response);
   } catch (error: unknown) {
     logger.error('Error fetching billing credits:', error);
     const err = (typeof error === 'object' && error) ? error as {

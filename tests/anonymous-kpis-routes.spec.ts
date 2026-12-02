@@ -11,7 +11,9 @@ const fixtures = vi.hoisted(() => ({
   users: vi.fn(),
   report: vi.fn(),
   days: vi.fn(),
+  audit: vi.fn(),
 }));
+vi.mock('../server/utils/audit', () => ({ emitAuditEvent: fixtures.audit }));
 vi.mock('../server/storage/db-config', () => ({ isDbConfigured: () => fixtures.stored }));
 vi.mock('../server/storage/db', () => ({ isDbConfigured: () => fixtures.stored }));
 vi.mock('#app/nuxt', () => ({
@@ -137,6 +139,40 @@ describe('anonymous KPIs through real route, session and row boundaries', () => 
     // Non-admins are paged in SQL down to their own login.
     expect(fixtures.users).toHaveBeenCalledWith('organization', 'synthetic-org', '2026-01-01', '2026-01-09', { limit: 1, offset: 0, userLogin: 'synthetic-self' });
     expect(fixtures.report).not.toHaveBeenCalled();
+  });
+  it('audits a paged storage request once, after all summary batches succeed', async () => {
+    fixtures.stored = true;
+    const roster = Array.from({ length: 501 }, (_, i) => ({ ...users[0]!, login: `synthetic-${i}`, user_id: i + 1 }));
+    let release!: () => void;
+    const lastBatchReady = new Promise<void>(resolve => { release = resolve; });
+    fixtures.users.mockImplementation(async (_scope, _identifier, _since, _until, page: { limit: number; offset: number }) => {
+      if (page.limit === 500 && page.offset === 500) await lastBatchReady;
+      return { userTotals: roster.slice(page.offset, page.offset + page.limit), totalUsers: roster.length };
+    });
+    const pending = request('user-metrics?scope=organization&githubOrg=synthetic-org&page=2&pageSize=1', 'synthetic-admin');
+    try {
+      await vi.waitFor(() => expect(fixtures.users).toHaveBeenCalledTimes(3));
+      expect(fixtures.audit).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect((await response.json()).map((user: UserTotals) => user.login)).toEqual(['synthetic-1']);
+    expect(response.headers.get('x-user-metrics-total-count')).toBe('501');
+    expect(JSON.parse(response.headers.get('x-copilot-user-summary') ?? 'null').total_users).toBe(501);
+    expect(fixtures.audit).toHaveBeenCalledOnce();
+    expect(fixtures.audit).toHaveBeenCalledWith('user_metrics.viewed', expect.objectContaining({ outcome: 'allow' }), expect.anything());
+  });
+
+  it('audits a denied summary retrieval without emitting a viewed event', async () => {
+    fixtures.stored = true;
+    fixtures.users.mockResolvedValueOnce({ userTotals: users, totalUsers: 2 });
+    fixtures.users.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { statusCode: 403 }));
+    const response = await request('user-metrics?scope=organization&githubOrg=synthetic-org&pageSize=1', 'synthetic-admin');
+    expect(response.status).toBe(403);
+    expect(fixtures.audit).toHaveBeenCalledOnce();
+    expect(fixtures.audit).toHaveBeenCalledWith('user_metrics.denied', expect.objectContaining({ outcome: 'deny' }), expect.anything());
   });
   it('filters an authorized team before summarizing and never includes other users in self-only rows', async () => {
     const members = [{ login: 'synthetic-self', id: 1 }, { login: 'synthetic-inactive', id: 3 }];
