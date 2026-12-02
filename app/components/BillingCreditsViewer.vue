@@ -383,7 +383,6 @@
               </v-card>
             </v-col>
           </v-row>
-        <template v-if="!pending && !error && items.length">
           <v-card v-if="perUserRows.length > 0 || storedAvailable || storedPending" variant="outlined" class="ma-3">
 
             <v-card-title class="text-subtitle-1">
