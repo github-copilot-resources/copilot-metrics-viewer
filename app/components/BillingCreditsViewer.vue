@@ -377,9 +377,22 @@
               Billing columns sort only the current page (users grouped alphabetically), not enterprise spend.
               User and Tokens sorts use the full Metrics API user list.
             </div>
+            <v-card-text class="pb-0">
+              <v-text-field
+                v-model="perUserSearch"
+                data-testid="billing-per-user-search"
+                label="Search users"
+                placeholder="Filter by username"
+                prepend-inner-icon="mdi-magnify"
+                clearable
+                density="compact"
+                variant="outlined"
+                hide-details
+              />
+            </v-card-text>
             <v-data-table-server
               :items="perUserPageRows"
-              :items-length="perUserRows.length"
+              :items-length="searchedPerUserRows.length"
               :headers="perUserHeaders"
               density="compact"
               :page="tableOptions.page"
@@ -648,6 +661,7 @@ export default defineComponent({
     const failedLogins = reactive(new Set<string>());
     const inFlightLogins = reactive(new Set<string>());
     const perUserLoading = ref(false);
+    const perUserSearch = ref('');
     const visibleLogins = ref<string[]>([]);
     const tableOptions = ref<TableOptions>({
       page: 1, itemsPerPage: 25, sortBy: [{ key: 'user', order: 'asc' }],
@@ -819,12 +833,22 @@ export default defineComponent({
         };
       });
     });
+    const searchedPerUserRows = computed<PerUserRow[]>(() => {
+      const query = (perUserSearch.value ?? '').trim().toLocaleLowerCase();
+      return query ? perUserRows.value.filter(row => row.user.toLocaleLowerCase().includes(query)) : perUserRows.value;
+    });
     const perUserPageRows = computed(() => {
       const { page, itemsPerPage, sortBy } = tableOptions.value;
       const metricsSort = sortBy.filter(sort => sort.key === 'user' || sort.key === 'tokens');
-      const allRows = [...perUserRows.value].sort((a, b) => compareRows(a, b, metricsSort));
+      const allRows = [...searchedPerUserRows.value].sort((a, b) => compareRows(a, b, metricsSort));
       const start = (page - 1) * itemsPerPage;
       return allRows.slice(start, start + itemsPerPage).sort((a, b) => compareRows(a, b, sortBy));
+    });
+    // Search narrows the full roster, so matches outside the current page are
+    // reachable and only the visible matches trigger billing lookups.
+    watch(perUserSearch, () => {
+      tableOptions.value = { ...tableOptions.value, page: 1 };
+      loadVisibleBillingPage();
     });
     const loadedLoginsCount = computed(() => loadedLogins.size);
 
@@ -992,7 +1016,7 @@ export default defineComponent({
       monthView, rangeLabel,
       totalCredits, totalGrossAmount, totalNetAmount,
       errorReason, headers,
-      perUserRows, perUserPageRows, perUserHeaders, tableOptions,
+      perUserRows, searchedPerUserRows, perUserPageRows, perUserSearch, perUserHeaders, tableOptions,
       perUserLoading, loadedLoginsCount, onTableOptions, checkedUsersHaveNoSpend,
       failedLogins, retryBilling,
       topSpendersData, topSpendersChartData, topSpendersChartOptions, topSpendersPending, topSpendersCount, topSpendersMetric,
