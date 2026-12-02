@@ -546,7 +546,6 @@
               items-per-page="25"
             />
           </v-card>
-        </template>
         <v-progress-linear v-if="userMetricsPending" indeterminate color="indigo" class="ma-3" />
         <v-alert v-else-if="userMetricsError" type="warning" variant="tonal" class="ma-3" data-testid="billing-user-metrics-error">
           The complete user roster could not be loaded. Per-user search and top token users are unavailable.

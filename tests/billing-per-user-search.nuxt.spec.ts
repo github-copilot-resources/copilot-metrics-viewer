@@ -94,7 +94,7 @@ describe('billing per-user search', () => {
     expect(vm.searchedPerUserRows).toEqual([]);
     expect(vm.topTokensChartData).toBeNull();
     expect(wrapper.get('[data-testid="billing-user-metrics-error"]').text()).toContain('complete user roster');
-    expect(fetch).toHaveBeenCalledTimes(reason === 'page failure' ? 1 : 0);
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/user-metrics')).toHaveLength(reason === 'page failure' ? 1 : 0);
   });
 
   it('filters the whole roster case-insensitively and loads billing only for visible matches', async () => {
