@@ -97,10 +97,27 @@ describe('parseBillingCsv — synthetic edge cases', () => {
     expect(() => parseBillingCsv(withBom)).not.toThrow();
   });
 
-  it('throws if header columns are reordered', () => {
-    // Swap date and username
-    const bad = '"username","date","product","sku","model","quantity","unit_type","applied_cost_per_quantity","gross_amount","discount_amount","net_amount","total_monthly_quota","organization","repository","cost_center_name","aic_quantity","aic_gross_amount"';
-    expect(() => parseBillingCsv(bad)).toThrow(BillingCsvParseError);
+  it('maps columns by name when GitHub inserts user_id after username', () => {
+    const cols = HEADER.replace(/"/g, '').split(',');
+    cols.splice(2, 0, 'user_id');
+    const cells = ['2026-05-27', 'octocat', '12345', 'copilot', 'copilot_ai_credit', 'gpt-4', '1', 'credits', '0.04', '0.05', '0.01', '0.04', '0', 'my-org', 'repo', 'cc', '3', '0.02'];
+    const rows = parseBillingCsv(`${cols.join(',')}\n${cells.join(',')}`);
+    expect(rows[0]).toMatchObject({
+      username: 'octocat', product: 'copilot', sku: 'copilot_ai_credit', model: 'gpt-4',
+      gross_amount: 0.05, net_amount: 0.04, organization: 'my-org', aic_quantity: 3,
+    });
+  });
+
+  it('maps reordered columns by name', () => {
+    const cols = HEADER.replace(/"/g, '').split(',');
+    [cols[0], cols[1]] = [cols[1]!, cols[0]!];
+    const cells = ['octocat', '2026-05-27', 'copilot', 'copilot_ai_credit', 'gpt-4', '1', 'credits', '0.04', '0.05', '0.01', '0.04', '0', 'my-org', 'repo', 'cc', '3', '0.02'];
+    expect(parseBillingCsv(`${cols.join(',')}\n${cells.join(',')}`)[0]).toMatchObject({ date: '2026-05-27', username: 'octocat' });
+  });
+
+  it('throws if a required column is missing', () => {
+    const bad = HEADER.replace('"username",', '');
+    expect(() => parseBillingCsv(bad)).toThrow(/Missing required column\(s\): username/);
   });
 
   it('preserves empty username (un-attributed rows)', () => {
