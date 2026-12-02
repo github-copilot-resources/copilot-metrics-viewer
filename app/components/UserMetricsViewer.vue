@@ -261,6 +261,11 @@
           class="elevation-1"
           density="comfortable"
         >
+          <template #top="{ sortBy }">
+            <CsvExportButton
+              data-testid="user-metrics-export" :headers="exportHeaders" :items="filteredUsers" :format-row="formatExportUser"
+              :search="search" :sort-by="sortBy" filename="user-metrics.csv" />
+          </template>
           <template #item="{ item }">
             <tr>
               <td>
@@ -511,6 +516,7 @@
             class="elevation-1 mt-4"
             density="comfortable"
           >
+            <template #top="{ sortBy }"><CsvExportButton :headers="historyHeaders" :items="userMetricsHistory" :sort-by="sortBy" filename="userMetricsHistory.csv" /></template>
             <template #item="{ item }">
               <tr>
                 <td>{{ item.report_end_day }}</td>
@@ -527,6 +533,7 @@
 </template>
 
 <script lang="ts">
+import CsvExportButton from './CsvExportButton.vue';
 import { defineComponent, ref, computed, watch, onMounted, type PropType } from 'vue';
 import type { UserTotals } from '../../server/services/github-copilot-usage-api';
 import type { UserSummary } from '#shared/utils/anonymous-kpis';
@@ -550,7 +557,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarEleme
 
 export default defineComponent({
   name: 'UserMetricsViewer',
-  components: { Line, Bar, Doughnut },
+  components: { Line, Bar, Doughnut, CsvExportButton },
   props: {
     summary: {
       type: Object as PropType<UserSummary | null>,
@@ -1025,6 +1032,21 @@ export default defineComponent({
       return cols;
     });
 
+    const exportHeaders = computed(() => tableHeaders.value.filter(header => header.key !== 'trend'));
+    function formatExportUser(row: unknown) {
+      const user = row as UserTotals;
+      return {
+        ...user,
+        acceptance_rate: getAcceptanceRate(user),
+        top_ide: getTopIde(user),
+        top_language: getTopLanguage(user),
+        uses_chat: getChatInteractions(user),
+        uses_agent: getAgentActivity(user),
+        agent_loc: getAgentLoc(user),
+        ai_adoption_phase: user.ai_adoption_phase?.phase_number ?? null,
+      };
+    }
+
     // ── Analytics charts ────────────────────────────────────────────────────
     const DIST_COLORS = ['#4CAF50', '#2196F3', '#FF9800', '#F44336'];
 
@@ -1280,7 +1302,7 @@ export default defineComponent({
       activeUsers,
       avgAcceptanceRate,
       filteredUsers,
-      tableHeaders,
+      tableHeaders, exportHeaders, formatExportUser,
       getAcceptanceRate,
       getActivityColor,
       getActivityLabel,

@@ -544,7 +544,9 @@
               :headers="headers"
               density="compact"
               items-per-page="25"
-            />
+            >
+              <template #top="{ sortBy }"><CsvExportButton :headers="headers" :items="items" :sort-by="sortBy" filename="items.csv" /></template>
+            </v-data-table>
           </v-card>
         <v-progress-linear v-if="userMetricsPending" indeterminate color="indigo" class="ma-3" />
         <v-alert v-else-if="userMetricsError" type="warning" variant="tonal" class="ma-3" data-testid="billing-user-metrics-error">
@@ -560,6 +562,7 @@
 import { defineComponent, computed, reactive, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { Bar } from 'vue-chartjs';
 import MyUsageViewer from './MyUsageViewer.vue';
+import CsvExportButton from './CsvExportButton.vue';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -598,7 +601,7 @@ interface TableOptions {
 
 export default defineComponent({
   name: 'BillingCreditsViewer',
-  components: { Bar, MyUsageViewer },
+  components: { CsvExportButton, Bar, MyUsageViewer },
   props: {
     queryParams: { type: Object as () => Record<string, string>, default: () => ({}) },
     dateRangeDescription: { type: String, default: '' },
