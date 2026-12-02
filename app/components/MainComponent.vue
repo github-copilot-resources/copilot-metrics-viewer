@@ -988,7 +988,9 @@ export default defineNuxtComponent({
 
 .github-login-container {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 12px;
   margin-top: 20px;
 }
 
