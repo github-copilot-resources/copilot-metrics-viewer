@@ -2,6 +2,35 @@ import { expect, test } from '@playwright/test';
 import { DashboardPage } from './pages/DashboardPage';
 
 test.describe('Top token users guidance', () => {
+    test('searches and charts users beyond the first metrics page', { tag: ['@org', '@billing'] }, async ({ page }) => {
+        const users = Array.from({ length: 1300 }, (_, i) => ({
+            login: `paged-user-${String(i).padStart(4, '0')}`,
+            totals_by_cli: { token_usage: { prompt_tokens_sum: i === 1299 ? 500 : 0, output_tokens_sum: 0 } },
+        }));
+        const requests: number[] = [];
+        await page.route('**/api/user-metrics?*', route => {
+            const pageNumber = Number(new URL(route.request().url()).searchParams.get('page') || 1);
+            requests.push(pageNumber);
+            return route.fulfill({ json: users.slice((pageNumber - 1) * 500, pageNumber * 500), headers: {
+                'X-User-Metrics-Total-Pages': '3',
+            } });
+        });
+        await page.goto('/orgs/octo-demo-org?mock=true');
+        const dashboard = new DashboardPage(page);
+        await expect(dashboard.billingTabLink).toBeVisible({ timeout: 15000 });
+        await dashboard.gotoBillingTab();
+        const card = page.locator('.v-card').filter({ has: page.locator('.v-card-title').filter({ hasText: 'Top token users (CLI)' }) }).last();
+        await expect(card.locator('canvas')).toBeVisible();
+        const search = page.getByTestId('billing-per-user-search').locator('input');
+        await expect(search).toBeVisible();
+        const count = requests.length;
+        await search.fill('paged-user-1299');
+        await expect(page.getByRole('row').filter({ hasText: 'paged-user-1299' })).toBeVisible();
+        expect(requests.length).toBe(count);
+        expect(requests).toContain(2);
+        expect(requests).toContain(3);
+    });
+
     for (const hasTokens of [false, true]) {
         test(`shows ${hasTokens ? 'the CLI token chart' : 'empty guidance'} without visiting User Metrics`, {
             tag: ['@org', '@billing'],

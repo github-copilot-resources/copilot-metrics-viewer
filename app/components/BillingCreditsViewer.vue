@@ -493,6 +493,11 @@
             />
           </v-card>
         </template>
+        <v-progress-linear v-if="userMetricsPending" indeterminate color="indigo" class="ma-3" />
+        <v-alert v-else-if="userMetricsError" type="warning" variant="tonal" class="ma-3" data-testid="billing-user-metrics-error">
+          The complete user roster could not be loaded. Per-user search and top token users are unavailable.
+          <v-btn size="small" variant="text" @click="refreshUserMetrics">Retry</v-btn>
+        </v-alert>
       </v-container>
     </v-main>
   </div>
@@ -517,6 +522,7 @@ import { billingCreditsUsed, sumBillingCreditsUsed } from '@/utils/billingCredit
 import type { BillingCreditsResponse, BillingUsageItem } from '../../server/api/billing-credits.get';
 import type { TopBillingUsersResponse } from '../../server/services/billing-credit-reader';
 import { buildDataSourceBadge } from '#shared/utils/data-source-badge';
+import { fetchRemainingUserPages, USER_METRICS_MAX_PAGES, USER_METRICS_PAGE_SIZE } from '../utils/userMetricsPaging';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -642,15 +648,27 @@ export default defineComponent({
     // Per-user token totals (and the canonical user list) come from
     // /api/user-metrics. We do NOT fan out billing on initial load — instead,
     // the per-user table emits @update:options with explicit paging/sort intent
-    // and we batch-fetch billing on demand. Failures are non-fatal (table
-    // still renders with token data; $ columns show "—").
-    const { data: userMetricsData } = await useFetch<{ login: string; totals_by_cli?: { token_usage?: { prompt_tokens_sum: number; output_tokens_sum: number } } }[]>(
+    // and we batch-fetch billing on demand. A failed roster load is reported
+    // rather than displaying incomplete search results or token rankings.
+    const { data: userMetricsData, pending: userMetricsPending, error: userMetricsError, refresh: refreshUserMetrics } = await useFetch<{ login: string; totals_by_cli?: { token_usage?: { prompt_tokens_sum: number; output_tokens_sum: number } } }[]>(
       '/api/user-metrics',
       {
-        query: computed(() => props.queryParams),
+        query: computed(() => ({ ...props.queryParams, page: '1', pageSize: String(USER_METRICS_PAGE_SIZE) })),
         server: false,
+        async onResponse({ response, options }) {
+          if (!response.ok) return;
+          if (!Array.isArray(response._data)) throw new Error('Invalid user metrics response');
+          if (Number(response.headers.get('X-User-Metrics-Total-Pages')) > USER_METRICS_MAX_PAGES) {
+            throw new Error('User metrics roster exceeds the supported page limit');
+          }
+          const rest = await fetchRemainingUserPages(
+            response.headers, { ...options.query },
+            query => $fetch<typeof response._data>('/api/user-metrics', { query }),
+          );
+          response._data = [...response._data, ...rest];
+        },
       }
-    ).catch(() => ({ data: { value: null } }));
+    ).catch(() => ({ data: ref(null), pending: ref(false), error: ref(new Error('Failed to load user metrics')), refresh: () => {} }));
 
     // ── Lazy per-user billing state ────────────────────────────────────────
     // Map login (lowercase) → aggregated billing roll-up. Pages we haven't
@@ -813,7 +831,7 @@ export default defineComponent({
     // + CLI token totals) and joined with the lazy-loaded billing map. Users
     // we haven't fetched billing for yet are explicitly marked as not loaded.
     const perUserRows = computed<PerUserRow[]>(() => {
-      const um = (userMetricsData?.value ?? []) as { login: string; totals_by_cli?: { token_usage?: { prompt_tokens_sum: number; output_tokens_sum: number } } }[];
+      const um = (userMetricsPending.value || userMetricsError.value ? [] : userMetricsData?.value ?? []) as { login: string; totals_by_cli?: { token_usage?: { prompt_tokens_sum: number; output_tokens_sum: number } } }[];
       if (um.length === 0) return [];
       return um.map(u => {
         const key = u.login.toLowerCase();
@@ -1017,6 +1035,7 @@ export default defineComponent({
       totalCredits, totalGrossAmount, totalNetAmount,
       errorReason, headers,
       perUserRows, searchedPerUserRows, perUserPageRows, perUserSearch, perUserHeaders, tableOptions,
+      userMetricsPending, userMetricsError, refreshUserMetrics,
       perUserLoading, loadedLoginsCount, onTableOptions, checkedUsersHaveNoSpend,
       failedLogins, retryBilling,
       topSpendersData, topSpendersChartData, topSpendersChartOptions, topSpendersPending, topSpendersCount, topSpendersMetric,
