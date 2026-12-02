@@ -531,7 +531,11 @@ export default defineNuxtComponent({
       try {
         await execute();
         if (error.value) {
-          this.seatsLoadError = 'Unable to load seat data. Please try again.';
+          const status = error.value.statusCode;
+          const label = status === 500 ? '500 Internal Server Error'
+            : status === 403 ? '403 Forbidden from GitHub'
+              : status ? `${status} Error` : 'Request failed';
+          this.seatsLoadError = `${label} — Unable to load seat data. Please try again.`;
         } else if (data.value) {
           this.seatsCurrentPage = data.value.page || this.seatsCurrentPage;
         }
