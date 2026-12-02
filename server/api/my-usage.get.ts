@@ -173,15 +173,6 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
       myLogin = requestedLogin;
       myEmail = undefined;
       viewingAsAdmin = true;
-      await emitAuditEvent('user_data.viewed', {
-        action: 'view',
-        outcome: 'allow',
-        target: requestedLogin,
-        detail: {
-          scope: options.scope,
-          requestedLogin,
-        },
-      }, event);
     }
   }
 
@@ -192,6 +183,21 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
   const responseShell = {
     user: { login: myLogin, email: myEmail },
     viewingAsAdmin,
+  };
+
+  const auditViewed = async (result: MyUsageResponse): Promise<MyUsageResponse> => {
+    if (viewingAsAdmin) {
+      await emitAuditEvent('user_data.viewed', {
+        action: 'view',
+        outcome: 'allow',
+        target: requestedLogin,
+        detail: {
+          scope: options.scope,
+          requestedLogin,
+        },
+      }, event);
+    }
+    return result;
   };
 
   // ── Mock mode ──────────────────────────────────────────────────────────────
@@ -248,7 +254,7 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
           ],
         };
 
-    return { ...responseShell, totals, dayRecords, spend: mockSpend };
+    return auditViewed({ ...responseShell, totals, dayRecords, spend: mockSpend });
   }
 
   // ── Live API fetch ─────────────────────────────────────────────────────────
@@ -327,7 +333,7 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
     } else if (spend && 'warning' in spend) {
       baseResponse.spendWarning = spend.warning;
     }
-    return baseResponse;
+    return auditViewed(baseResponse);
   } catch (error: unknown) {
     logger.error('Error fetching my-usage:', error);
     const status = typeof error === 'object' && error && 'statusCode' in error

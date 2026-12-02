@@ -51,6 +51,9 @@ vi.mock('../server/utils/usage-admin', () => ({
   getSessionLoginForFilter: vi.fn(async () => null),
 }));
 
+const mockAudit = vi.hoisted(() => vi.fn());
+vi.mock('../server/utils/audit', () => ({ emitAuditEvent: mockAudit }));
+
 const mockDecide = vi.fn();
 const mockAggregate = vi.fn();
 const mockAggregateByUser = vi.fn();
@@ -81,6 +84,24 @@ beforeEach(() => {
   setConfig({
     billingEnterprise: 'ent-x',
     githubBillingToken: 'tok',
+  });
+});
+
+describe('billing audit timing for DB-backed responses', () => {
+  it.each([
+    ['billing.viewed', billingHandler, mockAggregate],
+    ['billing.per_user.viewed', byUserHandler, mockAggregateByUser],
+  ])('emits %s only after the database returns', async (name, handler, aggregate) => {
+    setQuery({ scope: 'enterprise', githubEnt: 'ent-x', logins: 'alice' });
+    mockDecide.mockResolvedValue({ source: 'db', reason: 'covered' });
+    let complete!: (value: unknown) => void;
+    aggregate.mockReturnValue(new Promise(resolve => { complete = resolve; }));
+    const result = handler({} as Parameters<typeof handler>[0]);
+    await vi.waitFor(() => expect(aggregate).toHaveBeenCalledOnce());
+    expect(mockAudit).not.toHaveBeenCalled();
+    complete({ timePeriod: {}, usageItems: [] });
+    await result;
+    expect(mockAudit).toHaveBeenCalledWith(name, expect.objectContaining({ outcome: 'allow' }), expect.anything());
   });
 });
 

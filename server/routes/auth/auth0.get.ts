@@ -29,7 +29,12 @@ export default defineOAuthAuth0EventHandler({
     const defaultOrg = config.public.githubOrg || config.public.githubEnt
     return sendRedirect(event, defaultOrg ? getAppBaseURL(event) : appURL('/select-org', event))
   },
-  onError(event, error) {
+  async onError(event, error) {
+    await emitAuditEvent('auth.login.error', {
+      action: 'login',
+      outcome: 'deny',
+      detail: { provider: 'auth0' },
+    }, event)
     logger.error('Auth0 OAuth error:', { requestId: event.context.requestId }, error)
     return sendRedirect(event, getAppBaseURL(event))
   }

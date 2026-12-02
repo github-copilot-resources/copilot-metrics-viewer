@@ -33,7 +33,12 @@ export default defineOAuthGoogleEventHandler({
 
     return sendRedirect(event, getAppBaseURL(event))
   },
-  onError(event, error) {
+  async onError(event, error) {
+    await emitAuditEvent('auth.login.error', {
+      action: 'login',
+      outcome: 'deny',
+      detail: { provider: 'google' },
+    }, event)
     logger.error('Google OAuth error:', { requestId: event.context.requestId }, error)
     return sendRedirect(event, getAppBaseURL(event))
   }

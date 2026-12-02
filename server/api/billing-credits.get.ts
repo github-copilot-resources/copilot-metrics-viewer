@@ -91,6 +91,14 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
   // exercise the tab without configuring NUXT_USAGE_ADMINS.
   if (!options.isDataMocked) {
     await requireUsageAdmin(event);
+  }
+
+  // ── Mock mode ──────────────────────────────────────────────────────────────
+  if (options.isDataMocked) {
+    return mockBilling as BillingCreditsResponse;
+  }
+
+  const auditViewed = async (result: BillingCreditsResponse): Promise<BillingCreditsResponse> => {
     await emitAuditEvent('billing.viewed', {
       action: 'view',
       outcome: 'allow',
@@ -106,12 +114,8 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
         user: query.user,
       },
     }, event);
-  }
-
-  // ── Mock mode ──────────────────────────────────────────────────────────────
-  if (options.isDataMocked) {
-    return mockBilling as BillingCreditsResponse;
-  }
+    return result;
+  };
 
   // ── DB-first read path (Phase B) ───────────────────────────────────────────
   // If the CSV ingest has materialized a job whose [start_date, end_date]
@@ -148,13 +152,13 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
           setResponseHeader(event, 'X-Data-Source-Synced-At', decision.lastIngestAt);
         }
         setResponseHeader(event, 'X-Data-Source-Reason', decision.reason);
-        return await aggregateForBilling(dbEnterprise, window, {
+        return auditViewed(await aggregateForBilling(dbEnterprise, window, {
           user: query.user ? String(query.user) : undefined,
           model: query.model ? String(query.model) : undefined,
           // product → SKU is non-trivial (multiple SKUs per product); we only
           // filter on it when the caller specifically asks for a known SKU.
           sku: query.sku ? String(query.sku) : undefined,
-        });
+        }));
       }
       // decision.source === 'live' falls through to the live fetch below.
       // Record why so curl users can see in the response headers.
@@ -271,7 +275,7 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     const response = await $fetch<BillingCreditsResponse>(urlWithParams, {
       headers: ghHeaders,
     });
-    return response;
+    return auditViewed(response);
   } catch (error: unknown) {
     logger.error('Error fetching billing credits:', error);
     const err = (typeof error === 'object' && error) ? error as {

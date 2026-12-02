@@ -1,6 +1,15 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { isUserAuthorized } from '../server/utils/authorization';
+import { requireUsageAdmin } from '../server/utils/usage-admin';
+import myUsageHandler from '../server/api/my-usage.get';
+import userMetricsHandler from '../server/api/user-metrics';
+import seatsHandler from '../server/api/seats';
+import billingHandler from '../server/api/billing-credits.get';
+import billingByUserHandler from '../server/api/billing-credits-by-user.get';
+import { fetchLatestUserReport } from '../server/services/github-copilot-usage-api';
+
 
 vi.hoisted(() => {
   (globalThis as any).useRuntimeConfig = () => (globalThis as any).__test_config || {};
@@ -13,11 +22,22 @@ vi.hoisted(() => {
   };
   (globalThis as any).getQuery = () => (globalThis as any).__test_query || {};
   (globalThis as any).$fetch = vi.fn();
+  const globals = globalThis as unknown as Record<string, unknown>;
+  globals.setHeader = vi.fn();
+  globals.setResponseHeader = vi.fn();
+  globals.getAppBaseURL = () => '/';
+  globals.sendRedirect = () => 'redirect';
+  for (const provider of ['GitHub', 'Google', 'Auth0', 'Keycloak', 'Microsoft']) {
+    globals[`defineOAuth${provider}EventHandler`] = (options: unknown) => options;
+  }
 });
 
-const { mockEmitAuditEvent } = vi.hoisted(() => ({
+const { mockEmitAuditEvent, mockTeamGate } = vi.hoisted(() => ({
   mockEmitAuditEvent: vi.fn(),
+  mockTeamGate: vi.fn(),
 }));
+
+vi.mock('../server/utils/team-membership', () => ({ requireTeamMembershipOrAdmin: mockTeamGate }));
 
 vi.mock('../server/utils/audit', () => ({
   emitAuditEvent: mockEmitAuditEvent,
@@ -45,10 +65,10 @@ vi.mock('../server/storage/user-day-metrics-storage', () => ({
 vi.mock('../server/storage/db', () => ({
   isDbConfigured: () => false,
 }));
+vi.mock('../server/storage/db-config', () => ({ isDbConfigured: () => false }));
 
-import { isUserAuthorized } from '../server/utils/authorization';
-import { requireUsageAdmin } from '../server/utils/usage-admin';
-import myUsageHandler from '../server/api/my-usage.get';
+
+const fetchMock = globalThis.$fetch as unknown as ReturnType<typeof vi.fn>;
 
 function setConfig(config: Record<string, unknown>) {
   (globalThis as any).__test_config = config;
@@ -68,6 +88,8 @@ function makeEvent() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockTeamGate.mockResolvedValue(undefined);
+  fetchMock.mockReset();
   setConfig({
     auditLogEnabled: 'true',
     authorizedUsers: 'alice',
@@ -140,4 +162,92 @@ describe('audit call sites', () => {
       expect.anything()
     );
   });
+
+  it.each([
+    ['user_metrics', userMetricsHandler],
+    ['seats', seatsHandler],
+  ])('audits successful and denied %s access', async (kind, handler) => {
+    setQuery({ scope: 'organization', githubOrg: 'octodemo', isDataMocked: 'true' });
+    const event = makeEvent();
+    await handler(event);
+    expect(mockEmitAuditEvent).toHaveBeenCalledWith(`${kind}.viewed`, expect.objectContaining({ outcome: 'allow', target: 'octodemo' }), event);
+    mockEmitAuditEvent.mockClear();
+    mockTeamGate.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
+    expect(mockEmitAuditEvent).toHaveBeenCalledWith(`${kind}.denied`, expect.objectContaining({ outcome: 'deny', target: 'octodemo' }), event);
+    expect(mockEmitAuditEvent).not.toHaveBeenCalledWith(`${kind}.viewed`, expect.anything(), event);
+  });
+
+  it.each([
+    ['user_metrics', userMetricsHandler],
+    ['seats', seatsHandler],
+  ])('does not audit failed %s retrieval as viewed', async (kind, handler) => {
+    setSession({ user: { login: 'admin' } });
+    setQuery({ scope: 'organization', githubOrg: 'octodemo' });
+    if (kind === 'user_metrics') vi.mocked(fetchLatestUserReport).mockRejectedValueOnce(new Error('unavailable'));
+    else fetchMock.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(handler(makeEvent())).rejects.toBeDefined();
+    expect(mockEmitAuditEvent).not.toHaveBeenCalledWith(`${kind}.viewed`, expect.anything(), expect.anything());
+  });
+
+  it.each([
+    ['user_metrics', userMetricsHandler],
+    ['seats', seatsHandler],
+  ])('audits missing credentials for %s', async (kind, handler) => {
+    setQuery({ scope: 'organization', githubOrg: 'octodemo' });
+    const event = { context: { headers: new Headers() } } as unknown as Parameters<typeof seatsHandler>[0];
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 401 });
+    expect(mockEmitAuditEvent).toHaveBeenCalledWith(`${kind}.denied`, expect.objectContaining({ outcome: 'deny' }), event);
+  });
+
+  it.each([
+    ['user_metrics', userMetricsHandler],
+    ['seats', seatsHandler],
+  ])('audits upstream authorization denials for %s', async (kind, handler) => {
+    setSession({ user: { login: 'admin' } });
+    setQuery({ scope: 'organization', githubOrg: 'octodemo' });
+    const denied = Object.assign(new Error('upstream denied'), { statusCode: 403 });
+    if (kind === 'user_metrics') vi.mocked(fetchLatestUserReport).mockRejectedValueOnce(denied);
+    else fetchMock.mockRejectedValueOnce(denied);
+    const event = makeEvent();
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
+    expect(mockEmitAuditEvent).toHaveBeenCalledWith(`${kind}.denied`, expect.objectContaining({ outcome: 'deny' }), event);
+    expect(mockEmitAuditEvent).not.toHaveBeenCalledWith(`${kind}.viewed`, expect.anything(), event);
+  });
+
+  it.each([
+    ['github', () => import('../server/routes/auth/github.get')],
+    ['google', () => import('../server/routes/auth/google.get')],
+    ['auth0', () => import('../server/routes/auth/auth0.get')],
+    ['keycloak', () => import('../server/routes/auth/keycloak.get')],
+    ['microsoft', () => import('../server/routes/auth/microsoft.get')],
+  ])('audits %s OAuth errors without disclosing error details', async (provider, load) => {
+    const handler = (await load()).default as unknown as { onError: (event: unknown, error: Error) => Promise<unknown> };
+    const event = makeEvent();
+    expect(await handler.onError(event, new Error('secret OAuth code'))).toBe('redirect');
+    expect(mockEmitAuditEvent).toHaveBeenCalledWith('auth.login.error', { action: 'login', outcome: 'deny', detail: { provider } }, event);
+  });
+
+  it('does not mark failed admin drill-downs as viewed', async () => {
+    setSession({ user: { login: 'admin' } });
+    setQuery({ scope: 'organization', githubOrg: 'octodemo', login: 'bob' });
+    vi.mocked(fetchLatestUserReport).mockRejectedValueOnce(new Error('upstream unavailable'));
+    await expect(myUsageHandler(makeEvent())).rejects.toBeDefined();
+    expect(mockEmitAuditEvent).not.toHaveBeenCalledWith('user_data.viewed', expect.anything(), expect.anything());
+  });
+
+  it.each([
+    ['billing.viewed', billingHandler],
+    ['billing.per_user.viewed', billingByUserHandler],
+  ])('records %s only on successful retrieval', async (name, handler) => {
+    setSession({ user: { login: 'admin' } });
+    setQuery({ scope: 'organization', githubOrg: 'octodemo', logins: 'alice' });
+    await expect(handler(makeEvent())).rejects.toBeDefined();
+    expect(mockEmitAuditEvent).not.toHaveBeenCalledWith(name, expect.anything(), expect.anything());
+    setConfig({ githubBillingToken: 'synthetic', public: { requireAuth: true }, usageAdmins: 'admin' });
+    fetchMock.mockResolvedValue({ timePeriod: { year: 2026, month: 6 }, usageItems: [] });
+    await handler(makeEvent());
+    expect(mockEmitAuditEvent).toHaveBeenCalledWith(name, expect.objectContaining({ outcome: 'allow' }), expect.anything());
+  });
+
 });

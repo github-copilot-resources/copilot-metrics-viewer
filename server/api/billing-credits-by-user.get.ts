@@ -96,22 +96,25 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     });
   }
 
-  await emitAuditEvent('billing.per_user.viewed', {
-    action: 'view',
-    outcome: 'allow',
-    target: options.githubOrg || options.githubEnt || 'unknown',
-    detail: {
-      scope: options.scope,
-      requestedLogins,
-      requestedCount: requestedLogins.length,
-      year: query.year,
-      month: query.month,
-      day: query.day,
-      model: query.model,
-      product: query.product,
-      costCenterId: query.cost_center_id,
-    },
-  }, event);
+  const auditViewed = async (result: BillingCreditsResponse): Promise<BillingCreditsResponse> => {
+    await emitAuditEvent('billing.per_user.viewed', {
+      action: 'view',
+      outcome: 'allow',
+      target: options.githubOrg || options.githubEnt || 'unknown',
+      detail: {
+        scope: options.scope,
+        requestedLogins,
+        requestedCount: requestedLogins.length,
+        year: query.year,
+        month: query.month,
+        day: query.day,
+        model: query.model,
+        product: query.product,
+        costCenterId: query.cost_center_id,
+      },
+    }, event);
+    return result;
+  };
 
   // ── DB-first read path (Phase B) ───────────────────────────────────────────
   // Same coverage check as /api/billing-credits: if a completed CSV ingest
@@ -141,10 +144,10 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
           setResponseHeader(event, 'X-Data-Source-Synced-At', decision.lastIngestAt);
         }
         setResponseHeader(event, 'X-Data-Source-Reason', decision.reason);
-        return await aggregateForBillingByUser(dbEnterprise, window, requestedLogins, {
+        return auditViewed(await aggregateForBillingByUser(dbEnterprise, window, requestedLogins, {
           model: query.model ? String(query.model) : undefined,
           sku: query.sku ? String(query.sku) : undefined,
-        });
+        }));
       }
       setResponseHeader(event, 'X-Data-Source', 'live');
       setResponseHeader(event, 'X-Data-Source-Reason', decision.reason);
@@ -268,13 +271,13 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     });
   }
 
-  return {
+  return auditViewed({
     timePeriod,
     organization: orgSlug,
     enterprise: entSlug,
     identityReconciliation: 'unknown',
     usageItems: tagged,
-  } as BillingCreditsResponse;
+  } as BillingCreditsResponse);
 });
 
 function parseLogins(raw: unknown): string[] {
