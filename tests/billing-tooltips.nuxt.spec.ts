@@ -9,6 +9,29 @@ const { mockUseFetch } = vi.hoisted(() => ({ mockUseFetch: vi.fn() }));
 mockNuxtImport('useFetch', () => mockUseFetch);
 
 describe('billing aggregate explanations', () => {
+  it.each([
+    [{ monthlyQuota: 1900, quotaUsedCredits: 475 }, true],
+    [{}, false],
+    [{ monthlyQuota: 0, quotaUsedCredits: 475 }, false],
+  ])('shows quota tiles only when a positive quota is available', async (quota, visible) => {
+    mockUseFetch.mockImplementation((url: string) => Promise.resolve({
+      data: ref(url.includes('user-metrics') ? [] : { timePeriod: { year: 2026, month: 11 }, usageItems: [{ product: 'copilot', sku: 'sku', model: 'model', unitType: 'requests', grossQuantity: 3, netQuantity: 0, discountQuantity: 3 }], ...quota }),
+      pending: ref(false), error: ref(null), refresh: vi.fn(),
+    }));
+    const wrapper = await mountSuspended(BillingCreditsViewer, {
+      global: { stubs: { VMain: { template: '<main><slot /></main>' }, Bar: true } },
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.text().includes('Monthly quota')).toBe(visible);
+      expect(wrapper.text().includes('Used % of quota')).toBe(visible);
+      if (visible) {
+        expect(wrapper.text()).toContain('1,900');
+        expect(wrapper.text()).toContain('25%');
+      }
+    } finally { wrapper.unmount(); mockUseFetch.mockReset(); }
+  });
+
   it('renders named native controls with focus and hover explanations for every aggregate', async () => {
     mockUseFetch.mockImplementation((url: string) => Promise.resolve({
       data: ref(url.includes('user-metrics') ? [] : {

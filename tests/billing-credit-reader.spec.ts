@@ -33,6 +33,7 @@ import {
 
 beforeEach(() => {
   mockQuery.mockReset();
+  mockQuery.mockResolvedValue({ rows: [] });
   delete process.env.NUXT_BILLING_USER_ALIASES;
 });
 
@@ -207,10 +208,43 @@ describe('aggregateForBilling', () => {
       // The reader exposes native requests, not the separate aic_quantity.
       // A presentation layer must not assume every returned unit is credits.
       expect(requests.unitType).toBe('requests');
+      expect(response.monthlyQuota).toBe(10000);
+      expect(response.quotaUsedCredits).toBeCloseTo(135.5);
       expect(response.timePeriod).toEqual({ year: 2026, month: 6 });
     } finally {
       await pool.end();
     }
+  });
+
+  it('returns the enterprise-wide modal quota despite inflated outliers, independent of filters', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ product: 'copilot', sku: 'sku', model: 'm', unit_type: 'requests', gross_quantity: 2, gross_amount: 1, discount_amount: 1, net_amount: 0, aic_quantity: 100 }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ monthly_quota: 1900 }] });
+    const response = await aggregateForBilling('ent', {
+      startDate: '2026-06-01', endDate: '2026-06-30', timePeriod: { year: 2026, month: 6 },
+    }, { user: 'alice' });
+    expect(response).toMatchObject({ monthlyQuota: 1900, quotaUsedCredits: 100 });
+    const [sql, params] = mockQuery.mock.calls[1]!;
+    expect(sql).toMatch(/GROUP BY total_monthly_quota/i);
+    expect(sql).toMatch(/COUNT\(\*\) DESC/i);
+    expect(params).toEqual(['ent', '2026-06-01', '2026-06-30']);
+  });
+
+  it('does not expose a monthly quota for a multi-month window', async () => {
+    const result = await aggregateForBilling('ent', {
+      startDate: '2026-06-30', endDate: '2026-07-01', timePeriod: {},
+    });
+    expect(result.monthlyQuota).toBeUndefined();
+    expect(result.quotaUsedCredits).toBeUndefined();
+  });
+
+  it.each([undefined, 0])('omits unavailable or zero quota (%s)', async monthlyQuota => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce({ rows: monthlyQuota == null ? [] : [{ monthly_quota: monthlyQuota }] });
+    const result = await aggregateForBilling('ent', {
+      startDate: '2026-06-01', endDate: '2026-06-30', timePeriod: { year: 2026, month: 6 },
+    });
+    expect(result.monthlyQuota).toBeUndefined();
+    expect(result.quotaUsedCredits).toBeUndefined();
   });
 
   it('emits a single grouped row mapped to the BillingUsageItem shape', async () => {

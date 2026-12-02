@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closePool, getPool, initSchema } from '../server/storage/db';
+import { aggregateForBilling } from '../server/services/billing-credit-reader';
 import { parseBillingCsv } from '../server/services/billing-csv-parser';
 import { deleteBillingCreditRowsForRange, upsertBillingCreditRows } from '../server/storage/billing-credit-usage-storage';
 import { createBillingCsvJob, getBillingCsvJob } from '../server/storage/billing-csv-sync-status-storage';
@@ -44,6 +45,36 @@ afterAll(async () => {
   await closePool();
   delete process.env.DATABASE_URL;
   if (container) execFileSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+});
+
+describe('monthly quota in real PostgreSQL', () => {
+  it('uses the mode over enterprise rows, not inflated duplicate-key rows or other periods', async () => {
+    await initSchema();
+    const pool = getPool();
+    await pool.query('TRUNCATE billing_credit_usage');
+    const base = { ...row, date: '2026-11-01', total_monthly_quota: 1900, aic_quantity: 10 };
+    const normal = Array.from({ length: 10 }, (_, i) => ({ ...base, username: `quota-user-${i}` }));
+    const outliers = ['a', 'b'].flatMap(username => [
+      { ...base, username }, { ...base, username, cost_center_name: 'other' },
+    ]);
+    await upsertBillingCreditRows([...normal, ...outliers, { ...base, date: '2026-10-01', total_monthly_quota: 9000 }]);
+    const result = await aggregateForBilling(row.enterprise, {
+      startDate: '2026-11-01', endDate: '2026-11-30', timePeriod: { year: 2026, month: 11 },
+    });
+    expect(result.monthlyQuota).toBe(1900);
+    expect(result.quotaUsedCredits).toBe(140);
+    const filtered = await aggregateForBilling(row.enterprise, {
+      startDate: '2026-11-01', endDate: '2026-11-30', timePeriod: { year: 2026, month: 11 },
+    }, { user: 'a' });
+    expect(filtered).toMatchObject({ monthlyQuota: 1900, quotaUsedCredits: 20 });
+    await pool.query('TRUNCATE billing_credit_usage');
+    await upsertBillingCreditRows([{ ...base, username: 'tie-a' }, { ...base, username: 'tie-b', total_monthly_quota: 3800 }]);
+    const tie = await aggregateForBilling(row.enterprise, {
+      startDate: '2026-11-01', endDate: '2026-11-30', timePeriod: { year: 2026, month: 11 },
+    });
+    expect(tie.monthlyQuota).toBe(1900);
+    await pool.query('TRUNCATE billing_credit_usage');
+  });
 });
 
 describe('raw billing tokens in real isolated PostgreSQL', () => {
