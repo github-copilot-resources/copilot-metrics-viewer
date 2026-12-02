@@ -1,3 +1,5 @@
+import { createLogger } from '../utils/logger';
+
 /**
  * Per-user Copilot usage metrics API endpoint
  * GET /api/user-metrics
@@ -11,7 +13,6 @@
  */
 
 import { Options } from '@/model/Options';
-import type { H3Event, EventHandlerRequest } from 'h3';
 import {
   aggregateUserDayRecords,
   fetchLatestUserReport,
@@ -25,8 +26,11 @@ import { isDbConfigured } from '../storage/db';
 import { fetchAllTeamMembers } from './seats';
 import { restrictUserRowsToSelf } from '../utils/restrict-user-rows';
 import { requireTeamMembershipOrAdmin } from '../utils/team-membership';
+import { summarizeUsers } from '../utils/anonymous-kpis';
+import { USER_SUMMARY_HEADER, type UserSummary } from '#shared/utils/anonymous-kpis';
 import { getSessionLoginForFilter, isUsageAdminForEvent } from '../utils/usage-admin';
-import type { QueryObject } from 'ufo';
+import type { EventHandlerRequest, H3Event } from 'h3';
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 import mockUsersOrg28Day from '../../public/mock-data/new-api/organization-users-28-day-report.json';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,13 +45,6 @@ interface UserMetricsPagination {
   offset: number;
 }
 
-type UserMetricsQuery = QueryObject & {
-  page?: string;
-  pageSize?: string;
-  per_page?: string;
-  limit?: string;
-};
-
 function parsePositiveInt(value: unknown): number | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
   const parsed = typeof raw === 'string' || typeof raw === 'number'
@@ -56,34 +53,25 @@ function parsePositiveInt(value: unknown): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-function getPagination(query: UserMetricsQuery): UserMetricsPagination {
+function getPagination(query: Record<string, unknown>): UserMetricsPagination {
   const page = parsePositiveInt(query.page) ?? 1;
   const requestedPageSize = parsePositiveInt(query.pageSize)
     ?? parsePositiveInt(query.per_page)
     ?? parsePositiveInt(query.limit)
     ?? DEFAULT_USER_METRICS_PAGE_SIZE;
   const pageSize = Math.min(requestedPageSize, MAX_USER_METRICS_PAGE_SIZE);
-  return {
-    page,
-    pageSize,
-    offset: (page - 1) * pageSize,
-  };
+  return { page, pageSize, offset: (page - 1) * pageSize };
 }
 
 function applyPage<T>(rows: T[], pagination: UserMetricsPagination): T[] {
   return rows.slice(pagination.offset, pagination.offset + pagination.pageSize);
 }
 
-function writePaginationHeaders(
-  event: H3Event<EventHandlerRequest>,
-  pagination: UserMetricsPagination,
-  totalUsers: number
-) {
-  if (typeof setResponseHeader !== 'function') return;
-  setResponseHeader(event, 'X-User-Metrics-Page', String(pagination.page));
-  setResponseHeader(event, 'X-User-Metrics-Page-Size', String(pagination.pageSize));
-  setResponseHeader(event, 'X-User-Metrics-Total-Count', String(totalUsers));
-  setResponseHeader(event, 'X-User-Metrics-Total-Pages', String(Math.max(1, Math.ceil(totalUsers / pagination.pageSize))));
+function writePaginationHeaders(event: H3Event<EventHandlerRequest>, pagination: UserMetricsPagination, totalUsers: number) {
+  setHeader(event, 'X-User-Metrics-Page', String(pagination.page));
+  setHeader(event, 'X-User-Metrics-Page-Size', String(pagination.pageSize));
+  setHeader(event, 'X-User-Metrics-Total-Count', String(totalUsers));
+  setHeader(event, 'X-User-Metrics-Total-Pages', String(Math.max(1, Math.ceil(totalUsers / pagination.pageSize))));
 }
 
 async function getSelfFilterLogin(event: H3Event<EventHandlerRequest>): Promise<string | undefined> {
@@ -93,6 +81,53 @@ async function getSelfFilterLogin(event: H3Event<EventHandlerRequest>): Promise<
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Sends one page of rows plus the scope-wide summary. `users` is the complete
+ * list unless `prePaged` is set, in which case it is already a single page
+ * and `summary`/`total` must come from the caller.
+ */
+async function summarizeRestrictAndPage(
+  event: H3Event,
+  users: UserTotals[],
+  pagination: UserMetricsPagination,
+  opts: { isMocked?: boolean; prePaged?: { total: number; summary: UserSummary } } = {},
+) {
+  const rows = await restrictUserRowsToSelf(event, users, { isMocked: opts.isMocked ?? false });
+  setHeader(event, USER_SUMMARY_HEADER, JSON.stringify(opts.prePaged?.summary ?? summarizeUsers(users)));
+  if (opts.prePaged) {
+    writePaginationHeaders(event, pagination, opts.prePaged.total);
+    return rows;
+  }
+  writePaginationHeaders(event, pagination, rows.length);
+  return applyPage(rows, pagination);
+}
+
+/**
+ * Scope-wide summary computed one bounded batch of users at a time, so memory
+ * stays flat no matter how many users the scope has.
+ */
+async function summarizeStoredScope(
+  scope: string,
+  identifier: string,
+  since: string | undefined,
+  until: string | undefined,
+): Promise<UserSummary> {
+  const total: UserSummary = { total_users: 0, active_users: 0, generated: 0, accepted: 0 };
+  for (let offset = 0; ; offset += MAX_USER_METRICS_PAGE_SIZE) {
+    const batch = await getUserMetricsByDateRange(scope, identifier, since, until, {
+      limit: MAX_USER_METRICS_PAGE_SIZE, offset,
+    });
+    if (!batch || batch.userTotals.length === 0) break;
+    const part = summarizeUsers(batch.userTotals);
+    total.total_users += part.total_users;
+    total.active_users += part.active_users;
+    total.generated += part.generated;
+    total.accepted += part.accepted;
+    if (batch.userTotals.length < MAX_USER_METRICS_PAGE_SIZE) break;
+  }
+  return total;
 }
 
 /**
@@ -161,8 +196,8 @@ function filterDaysByDateRange(records: UserDayRecord[], since?: string, until?:
 }
 
 export default defineEventHandler(async (event) => {
-  const logger = console;
-  const query = getQuery(event) as UserMetricsQuery;
+  const logger = createLogger('user-metrics', event.context);
+  const query = getQuery(event);
   const options = Options.fromQuery(query);
   const pagination = getPagination(query);
 
@@ -194,9 +229,7 @@ export default defineEventHandler(async (event) => {
       const members = await filterByTeamIfNeeded(userTotals, options, new Headers());
       userTotals = members;
     }
-    const visibleRows = await restrictUserRowsToSelf(event, userTotals, { isMocked: true });
-    writePaginationHeaders(event, pagination, visibleRows.length);
-    return applyPage(visibleRows, pagination);
+    return summarizeRestrictAndPage(event, userTotals, pagination, { isMocked: true });
   }
 
   // ── Storage / historical mode ───────────────────────────────────────────────
@@ -214,6 +247,7 @@ export default defineEventHandler(async (event) => {
     try {
       const scope = options.scope || 'organization';
       const identifier = options.githubOrg || options.githubEnt || '';
+      // Team scope needs the full list to resolve membership; everything else is paged in SQL.
       const selfFilterLogin = isTeamScope ? undefined : await getSelfFilterLogin(event);
       const storagePage = isTeamScope ? undefined : {
         limit: selfFilterLogin ? 1 : pagination.pageSize,
@@ -223,14 +257,14 @@ export default defineEventHandler(async (event) => {
       const stored = await getUserMetricsByDateRange(scope, identifier, options.since, options.until, storagePage);
       if (stored) {
         const filtered = await filterByTeamIfNeeded(stored.userTotals, options, event.context.headers);
-        const visibleRows = await restrictUserRowsToSelf(event, filtered);
-        const totalUsers = isTeamScope || stored.totalUsers === undefined ? visibleRows.length : stored.totalUsers;
-        const pageRows = isTeamScope || stored.totalUsers === undefined
-          ? applyPage(visibleRows, pagination)
-          : visibleRows;
-        writePaginationHeaders(event, pagination, totalUsers);
-        logger.info(`Returning ${pageRows.length} user metrics entries from storage (${stored.reportStartDay}–${stored.reportEndDay}; page ${pagination.page}, size ${pagination.pageSize}, total ${totalUsers})`);
-        return pageRows;
+        logger.info('Returning user metrics entries from storage', { count: filtered.length, page: pagination.page });
+        if (isTeamScope || stored.totalUsers === undefined) {
+          return summarizeRestrictAndPage(event, filtered, pagination);
+        }
+        const summary = await summarizeStoredScope(scope, identifier, options.since, options.until);
+        return summarizeRestrictAndPage(event, filtered, pagination, {
+          prePaged: { total: stored.totalUsers, summary },
+        });
       }
       logger.info('No user metrics in storage yet, attempting live fetch');
     } catch (err) {
@@ -261,7 +295,7 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: 'GitHub organization or enterprise must be configured' });
     }
 
-    logger.info(`Fetching user metrics for ${scope}:${identifier}`);
+    logger.info('Fetching user metrics');
 
     let userTotals: UserTotals[];
 
@@ -301,11 +335,8 @@ export default defineEventHandler(async (event) => {
     }
 
     const filtered = await filterByTeamIfNeeded(userTotals, options, event.context.headers);
-    const visibleRows = await restrictUserRowsToSelf(event, filtered);
-    const pageRows = applyPage(visibleRows, pagination);
-    writePaginationHeaders(event, pagination, visibleRows.length);
-    logger.info(`Returned ${pageRows.length} user records for ${scope}:${identifier} (${userTotals.length} before team filter; page ${pagination.page}, size ${pagination.pageSize}, total ${visibleRows.length})`);
-    return pageRows;
+    logger.info(`Returned user records (${userTotals.length} before team filter)`, { count: filtered.length });
+    return summarizeRestrictAndPage(event, filtered, pagination);
 
   } catch (error: unknown) {
     logger.error('Error fetching user metrics:', error);
