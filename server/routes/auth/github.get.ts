@@ -1,4 +1,5 @@
 import { createLogger } from '../../utils/logger'
+import { normalizeInstallationAccount } from '../../utils/installation-account'
 
 const logger = createLogger('auth-github')
 
@@ -44,7 +45,7 @@ export default defineOAuthGitHubEventHandler({
     // so it only returns orgs where THIS app is installed AND the user has access.
     if (config.public.isPublicApp) {
       try {
-        const data = await $fetch<{ installations: Array<{ account: { login: string; type: string } }> }>(
+        const data = await $fetch<{ installations: Array<{ account?: unknown }> }>(
           `${apiBaseUrl}/user/installations?per_page=100`,
           {
             headers: {
@@ -54,10 +55,9 @@ export default defineOAuthGitHubEventHandler({
             }
           }
         )
-        const organizations = (data.installations || []).map(i => ({
-          login: i.account.login,
-          type: i.account.type
-        }))
+        const organizations = (data.installations || [])
+          .map(i => normalizeInstallationAccount(i.account))
+          .filter((a): a is NonNullable<typeof a> => a !== null)
 
         // Store in session so select-org page can read it without another API call.
         await setUserSession(event, { organizations })

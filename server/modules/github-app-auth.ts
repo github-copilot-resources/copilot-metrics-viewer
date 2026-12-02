@@ -1,6 +1,7 @@
 import { createPrivateKey, createSign } from 'node:crypto'
 import type { H3Event, EventHandlerRequest } from 'h3'
 import { createLogger } from '../utils/logger'
+import { normalizeInstallationAccount, type InstallationAccountType } from '../utils/installation-account'
 
 // ofetch fallback for standalone (non-Nitro) environments.
 // In Nitro the global `$fetch` is provided automatically, but this module is
@@ -17,7 +18,7 @@ const logger = createLogger('github-app-auth')
 export interface AppInstallation {
   id: number
   login: string
-  type: 'Organization' | 'User'
+  type: InstallationAccountType
 }
 
 // Per-installation token cache keyed by installation ID
@@ -97,7 +98,7 @@ export async function listAppInstallations(appId: string, privateKey: string): P
       let page = 1
 
       while (true) {
-        const page_items = await _fetch<Array<{ id: number; account: { login: string; type: string } }>>(
+        const page_items = await _fetch<Array<{ id: number; account?: unknown }>>(
           `${getGitHubApiBaseUrl()}/app/installations?per_page=100&page=${page}`,
           {
             headers: {
@@ -109,7 +110,12 @@ export async function listAppInstallations(appId: string, privateKey: string): P
           }
         )
         for (const item of page_items) {
-          all.push({ id: item.id, login: item.account.login, type: item.account.type as AppInstallation['type'] })
+          const account = normalizeInstallationAccount(item.account)
+          if (!account) {
+            logger.warn(`Skipping installation ${item.id}: account has no usable login/slug or type`)
+            continue
+          }
+          all.push({ id: item.id, login: account.login, type: account.type })
         }
         if (page_items.length < 100) break
         page++
