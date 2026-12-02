@@ -531,11 +531,6 @@ export default defineNuxtComponent({
     /** Fetch seats and user-metrics history (DB / historical mode) */
     async fetchHistory() {
       const options = Options.fromRoute(this.route);
-      if (options.isDataMocked) {
-        this.seatsHistory = [];
-        this.userMetricsHistory = [];
-        return;
-      }
       const params  = options.toParams();
       const qs      = new URLSearchParams(params).toString();
 
