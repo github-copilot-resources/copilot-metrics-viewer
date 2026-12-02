@@ -1,6 +1,19 @@
 import { describe, test, expect } from 'vitest'
+import { getInitialRouteTab } from '../app/utils/tabUtils'
 
 describe('MainComponent tab name transformation', () => {
+  test('should select the team tab for team routes', () => {
+    expect(getInitialRouteTab(['team', 'languages', 'editors'], { team: 'the-a-team' })).toBe('team')
+  })
+
+  test('should select teams for reportsto routes', () => {
+    expect(getInitialRouteTab(['organization', 'teams', 'languages'], { upn: 'user@example.com' })).toBe('teams')
+  })
+
+  test('should leave normal routes on the first tab', () => {
+    expect(getInitialRouteTab(['organization', 'teams', 'languages'], {})).toBeNull()
+  })
+
   test('should return scope name unchanged', () => {
     function getDisplayTabName(scope: string): string {
       return scope;
