@@ -328,6 +328,8 @@ When running in Historical mode, the web app exposes a manual sync endpoint for 
 
 > **Note:** The GitHub Copilot Metrics API provides historical data well beyond the 28-day rolling window. The 1-day endpoint supports dates going back many months, so `sync-date`, `sync-range`, and `sync-gaps` can all backfill historical data. The 28-day limit only applies to `sync-last-28` (which uses the bulk download endpoint).
 
+**Admin API access:** When authentication is configured, all `/api/admin/*` routes require a valid session. If `NUXT_USAGE_ADMINS` is populated, only listed users may access them; an empty allowlist permits all authenticated users. An `Authorization` header is not a substitute for a session. PAT/no-auth deployments remain open and should be network-restricted.
+
 **`POST /api/admin/sync`**
 
 Common parameters (body JSON or query string — `Content-Type: application/json` is optional):
@@ -457,7 +459,7 @@ If these are not set, the sync container logs `Billing CSV ingest skipped` and e
 | `NUXT_OAUTH_KEYCLOAK_REALM` | Keycloak realm name | Keycloak OAuth |
 | `NUXT_AUTHORIZED_USERS` | Comma-separated logins/emails allowed to log in (any provider) | Optional |
 | `NUXT_AUTHORIZED_EMAIL_DOMAINS` | Comma-separated email domains allowed, e.g. `company.com` | Optional |
-| `NUXT_USAGE_ADMINS` | Comma-separated logins/emails granted admin privileges. Admins see the **Billing tab** + **all users' rows** on User Metrics/Seats. Non-admins see only their own row (per [issue #398](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/398)). **Closed-by-default** in 3.11.0+ — empty value means NO admins. **PAT-mode deployments** (no OAuth configured) are exempt: every caller is treated as admin because there is no per-user identity to gate on, so lock such deployments down at the network layer (e.g. `PREVIEW_ALLOWED_IPS`). | Optional |
+| `NUXT_USAGE_ADMINS` | Comma-separated logins/emails granted admin privileges. Admins see the **Billing tab** + **all users' rows** on User Metrics/Seats. Non-admins see only their own row (per [issue #398](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/398)). **Opt-in** — an empty allowlist makes every authenticated caller an admin. **PAT-mode deployments** (no OAuth configured) are exempt: every caller is treated as admin because there is no per-user identity to gate on, so lock such deployments down at the network layer (e.g. `PREVIEW_ALLOWED_IPS`). | Optional |
 | `NUXT_PUBLIC_ENTRA_CLIENT_ID` | App registration client ID for MSAL manager filter | Entra filter |
 | `NUXT_PUBLIC_ENTRA_TENANT_ID` | Tenant ID for MSAL (default: `common` for multi-tenant) | Entra filter |
 | `NUXT_APP_BASE_URL` | Base URL path for sub-path deployments, e.g. `/copilot-metrics-viewer/` | Sub-path proxy |
@@ -698,7 +700,7 @@ After a user authenticates with any provider, you can optionally restrict which 
 |---|---|
 | `NUXT_AUTHORIZED_USERS` | Comma-separated logins or emails: `alice,bob@company.com` |
 | `NUXT_AUTHORIZED_EMAIL_DOMAINS` | Comma-separated domains: `company.com,corp.org` |
-| `NUXT_USAGE_ADMINS` | Comma-separated logins or emails: `alice,bob@company.com`. **Closed-by-default in OAuth-mode deployments** — leaving it empty hides the Billing tab and restricts User Metrics to each caller's own row. PAT-mode deployments (no OAuth provider configured) bypass this gate. No domain-wildcard support. |
+| `NUXT_USAGE_ADMINS` | Comma-separated logins or emails: `alice,bob@company.com`. **Opt-in in authenticated deployments** — leaving it empty makes every authenticated caller an admin; populate it to restrict non-admins to their own rows. PAT-mode deployments (no OAuth provider configured) bypass this gate. No domain-wildcard support. |
 
 When **both are empty** (default), all authenticated users are allowed. When either is set, a user must match at least one rule to gain access.
 
