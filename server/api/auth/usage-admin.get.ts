@@ -36,7 +36,9 @@ export default defineEventHandler(async (event) => {
   // isUsageAdmin to true by appending ?mock=true to the URL.
   const envMocked = config.public?.isDataMocked === true
     || String(config.public?.isDataMocked) === 'true'
-  if (envMocked) {
+  const authConfigured = config.public?.requireAuth || config.public?.usingGithubAuth
+    || config.public?.isPublicApp || !!config.public?.authProviders
+  if (envMocked && !authConfigured) {
     return { isUsageAdmin: true, billingEnabled: true, billingEnterprise }
   }
   const isUsageAdmin = await isUsageAdminForEvent(event)

@@ -1,18 +1,8 @@
 import { authenticateAndGetGitHubHeaders } from '../modules/authentication';
 import { isDbConfigured } from '../storage/db-config';
+import { requireUsageAdmin } from '../utils/usage-admin';
 
 type Scope = 'org' | 'ent';
-
-/**
- * Returns true if the URL targets the admin sync endpoint (`/api/admin/sync`)
- * and is therefore allowed to bypass the OAuth session check when an
- * `Authorization` header is present. The match is intentionally exact for the
- * path so neighbouring admin routes (e.g. `/api/admin/sync-status`,
- * `/api/admin/syncxyz`) are NOT bypassed.
- */
-export function isAdminSyncBypassRoute(url: string): boolean {
-    return url === '/api/admin/sync' || url.startsWith('/api/admin/sync?');
-}
 
 export default defineEventHandler(async (event) => {
 
@@ -34,38 +24,27 @@ export default defineEventHandler(async (event) => {
     const url = event.node.req.url || '';
 
     const healthCheckPaths = ['/api/health', '/api/live', '/api/ready'];
-    // Skip authentication for non-API routes, health checks, auth session, AI chat, and org picker
-    if (!url.startsWith('/api/') || healthCheckPaths.includes(url) || url.startsWith('/api/_auth/') || url.startsWith('/api/auth/') || url.startsWith('/api/ai/') || url.startsWith('/api/installations') || url.startsWith('/api/msal/')) {
+    // Skip authentication for non-API routes, health checks, auth session, and org picker
+    if (!url.startsWith('/api/') || healthCheckPaths.includes(url) || url.startsWith('/api/_auth/') || url.startsWith('/api/auth/') || url.startsWith('/api/installations') || url.startsWith('/api/msal/')) {
         return;
     }
 
-    // When OAuth mode is enabled, require a valid user session for all API calls
-    // EXCEPT for /api/admin/sync which supports pass-through authentication
+    // A request header is not a validated identity. Auth-enabled deployments
+    // require a session for all protected APIs, including admin and AI routes.
     const requireAuth = config.public.requireAuth || config.public.usingGithubAuth || config.public.isPublicApp || !!config.public.authProviders;
     if (requireAuth) {
-        // Allow /api/admin/sync to bypass session check if it has an Authorization header.
-        // The match is intentionally tight: `/api/admin/sync` exactly, or with a query
-        // string. Anything else under `/api/admin/sync*` (e.g. `/api/admin/sync-status`)
-        // is NOT bypassed and continues to require a valid user session.
-        const authHeader = event.node.req.headers['authorization'];
-        const isAdminSync = isAdminSyncBypassRoute(url);
-        
-        if (isAdminSync && authHeader) {
-            // Pass-through auth: use the provided Authorization header directly
-            event.context.headers = new Headers({
-                'Authorization': authHeader,
-                'Accept': 'application/vnd.github+json',
-                'X-GitHub-Api-Version': '2022-11-28'
-            });
-            return;
-        }
-        
-        // For all other routes, require a valid user session
         const session = await getUserSession(event).catch(() => null);
         if (!session?.user) {
             throw createError({ statusCode: 401, statusMessage: 'Unauthorized' });
         }
     }
+
+    if (url.startsWith('/api/admin/')) {
+        await requireUsageAdmin(event);
+    }
+
+    // AI chat selects its own token and does not use GitHub metrics headers.
+    if (url.startsWith('/api/ai/')) return;
 
     // When historical mode is enabled, metrics come from DB — auth is optional
     // (the handler will request auth only if it needs to sync from the API)
