@@ -307,7 +307,9 @@
               Use the table pagination to check other users; Metrics API token data remains independent.
             </div>
           </v-alert>
-          <v-row dense class="px-3 mt-2">
+
+        </template>
+          <v-row v-if="!pending && !error" dense class="px-3 mt-2">
             <v-col cols="12" md="6">
               <v-card variant="outlined">
                 <v-card-title class="text-subtitle-1">
@@ -321,11 +323,20 @@
                 </v-card-subtitle>
                 <v-card-text>
                   <v-progress-linear v-if="topSpendersPending" indeterminate color="indigo" class="mb-2" />
+                  <v-alert v-else-if="topSpendersUnavailable" type="info" variant="tonal" density="compact" data-testid="top-spenders-unavailable">
+                    <div>{{ topSpendersMessage }}</div>
+                    <div class="mt-2">For an enterprise-owned organization, configure PostgreSQL and an enterprise billing token, then run <strong>Billing CSV ingest</strong> for this period in the Admin Panel. Standalone organizations cannot use enterprise CSV exports.</div>
+                    <v-btn size="small" variant="text" class="mt-1" @click="$emit('open-admin')">Open Admin Panel</v-btn>
+                    <a href="https://github.com/github-copilot-resources/copilot-metrics-viewer#billing-csv-ingest-local-cache-multi-month-windows" target="_blank" rel="noopener noreferrer">Billing CSV import documentation</a>
+                  </v-alert>
+                  <v-alert v-else-if="topSpendersError" type="error" variant="tonal" density="compact" data-testid="top-spenders-error">
+                    {{ topSpendersMessage }}
+                  </v-alert>
                   <div v-else-if="topSpendersChartData" style="height: 280px">
                     <Bar :data="topSpendersChartData" :options="topSpendersChartOptions" />
                   </div>
                   <v-alert v-else type="info" variant="tonal" density="compact">
-                    {{ topSpendersData ? 'No positive spend for this period.' : 'Global top spenders are available after Billing CSV data has been ingested for this period.' }}
+                    {{ topSpendersData ? 'No positive spend for this period.' : 'Top spenders data is unavailable.' }}
                   </v-alert>
                 </v-card-text>
               </v-card>
@@ -358,7 +369,7 @@
               </v-card>
             </v-col>
           </v-row>
-
+        <template v-if="!pending && !error && items.length">
           <v-card v-if="perUserRows.length > 0" variant="outlined" class="ma-3">
             <v-card-title class="text-subtitle-1">
               Per-user breakdown
@@ -543,6 +554,7 @@ export default defineComponent({
     queryParams: { type: Object as () => Record<string, string>, default: () => ({}) },
     dateRangeDescription: { type: String, default: '' },
   },
+  emits: ['open-admin'],
   async setup(props) {
     // ── Billing month selector ─────────────────────────────────────────────
     // GitHub's /settings/billing/ai_credit/usage endpoint defaults to the
@@ -630,14 +642,25 @@ export default defineComponent({
     const {
       data: topSpendersData,
       pending: topSpendersPending,
+      error: topSpendersError,
     } = await useFetch<TopBillingUsersResponse>('/api/billing-credits-top-users', {
       query: topSpendersQuery,
       server: false,
       watch: [topSpendersQuery],
     }).catch(() => ({
       data: { value: null },
-      pending: { value: false },
+      pending: ref(false),
+      error: ref({ statusMessage: 'Failed to load top spenders.' }),
     }));
+
+    const topSpendersUnavailable = computed(() => {
+      const err = topSpendersError.value as { statusCode?: number; data?: { reason?: string; data?: { reason?: string } } } | null;
+      return err?.statusCode === 409 && (err.data?.data?.reason ?? err.data?.reason) === 'top-users-requires-db';
+    });
+    const topSpendersMessage = computed(() => {
+      const err = topSpendersError.value as { statusMessage?: string; data?: { statusMessage?: string; message?: string } } | null;
+      return err?.data?.statusMessage || err?.statusMessage || err?.data?.message || 'Failed to load top spenders.';
+    });
 
     // Per-user token totals (and the canonical user list) come from
     // /api/user-metrics. We do NOT fan out billing on initial load — instead,
@@ -1019,7 +1042,7 @@ export default defineComponent({
       perUserRows, searchedPerUserRows, perUserPageRows, perUserSearch, perUserHeaders, tableOptions,
       perUserLoading, loadedLoginsCount, onTableOptions, checkedUsersHaveNoSpend,
       failedLogins, retryBilling,
-      topSpendersData, topSpendersChartData, topSpendersChartOptions, topSpendersPending, topSpendersCount, topSpendersMetric,
+      topSpendersData, topSpendersError, topSpendersUnavailable, topSpendersMessage, topSpendersChartData, topSpendersChartOptions, topSpendersPending, topSpendersCount, topSpendersMetric,
       topTokensChartData, topTokensChartOptions,
       dataSourceBadge, billingSourceLabel,
       userDetailLogin, userDetailQueryParams, openUserDetail,

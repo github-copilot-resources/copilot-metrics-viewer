@@ -404,7 +404,7 @@ curl -X POST http://localhost:3000/api/admin/sync \
 
 #### Billing CSV ingest (database mode only)
 
-The async CSV export endpoint returns line-level data (one row per user × day × SKU × org × repo × model) that the synchronous JSON billing endpoint does not surface — including per-user attribution, `premium_request` SKUs, organization/repository breakdown, and full historical depth. Ingestion is **database-mode only**: rows land in the `billing_credit_usage` table and the read endpoints (`/api/billing-credits`, `/api/billing-credits-by-user`) will be wired to prefer DB rows when present in a follow-up phase.
+The async CSV export endpoint returns line-level data (one row per user × day × SKU × org × repo × model) that the synchronous JSON billing endpoint does not surface — including per-user attribution, `premium_request` SKUs, organization/repository breakdown, and full historical depth. Ingestion is **database-mode only**: rows land in the `billing_credit_usage` table and the billing read endpoints prefer DB rows when a completed ingest covers the requested window. Global Top spenders requires that coverage and does not fall back to live data.
 
 Triggers:
 1. **Sync container** — runs after the regular metrics sync on every cron tick. Default 30-day window (override with `BILLING_CSV_DAYS_BACK`). Configure on the existing CronJob — no new infrastructure required.
