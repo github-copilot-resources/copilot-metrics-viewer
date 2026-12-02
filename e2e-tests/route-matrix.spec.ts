@@ -26,6 +26,10 @@ for (const scenario of mockRouteScenarios) {
         : route.abort()
     })
 
+    const teamMetrics = team ? page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/metrics' && url.searchParams.get('githubTeam') === team && response.ok()
+    }) : undefined
     const response = await page.goto(routePath)
     expect(response?.ok(), 'document navigation succeeds').toBe(true)
     await expect(page).toHaveURL(new URL(routePath, testInfo.project.use.baseURL).href)
@@ -46,6 +50,10 @@ for (const scenario of mockRouteScenarios) {
     await expect(page.locator('canvas').first()).toBeVisible()
 
     if (team) {
+      const data = await (await teamMetrics!).json()
+      expect(data.teamMemberCount).toBeGreaterThan(0)
+      expect(data.reportData.length).toBeGreaterThan(0)
+      expect(data.reportData.every((day: { daily_active_users: number }) => day.daily_active_users <= data.teamMemberCount)).toBe(true)
       await expect(page.getByText(`👥 Team Dashboard: ${team}`, { exact: true })).toBeVisible()
       const scopeBanner = page.getByRole('alert').filter({ hasText: 'All metrics are scoped to team' })
       await expect(scopeBanner.locator('strong')).toHaveText(team)
@@ -61,3 +69,14 @@ for (const scenario of mockRouteScenarios) {
     await page.screenshot({ path: testInfo.outputPath(`${scenario.id}.png`), fullPage: true })
   })
 }
+
+test('unknown mock team does not fall back to organization-wide metrics', async ({ request }) => {
+  const response = await request.get('/api/metrics', {
+    params: { scope: 'organization', githubOrg: 'matrix-synthetic-org', githubTeam: 'unknown-team', isDataMocked: 'true' },
+  })
+  expect(response.ok()).toBe(true)
+  const data = await response.json()
+  expect(data.teamMemberCount).toBe(0)
+  expect(data.metrics).toEqual([])
+  expect(data.reportData).toEqual([])
+})
