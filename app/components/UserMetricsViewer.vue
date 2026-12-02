@@ -1228,7 +1228,7 @@ export default defineComponent({
           yAxisID: 'yUsers',
         },
         {
-          label: 'Active Users (≥7 days)',
+          label: 'Active Users',
           data: props.userMetricsHistory.map(e => e.active_users),
           borderColor: 'rgba(76, 175, 80, 1)',
           backgroundColor: 'rgba(76, 175, 80, 0)',

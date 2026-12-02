@@ -62,6 +62,12 @@ describe('resolveWindow', () => {
     expect(w.timePeriod).toEqual({ year: 2026 });
   });
 
+  it('rejects days that do not exist in the month', () => {
+    expect(() => resolveWindow({ year: 2026, month: 2, day: 31 })).toThrow(/Invalid day/);
+    expect(() => resolveWindow({ year: 2025, month: 2, day: 29 })).toThrow(/Invalid day/);
+    expect(resolveWindow({ year: 2024, month: 2, day: 29 }).startDate).toBe('2024-02-29');
+  });
+
   it('treats year+month+day as a single-day window', () => {
     const w = resolveWindow({ year: 2026, month: 6, day: 15 });
     expect(w.startDate).toBe('2026-06-15');
