@@ -36,9 +36,14 @@ describe('callChatCompletions', () => {
       text: async () => 'secret body',
     }));
 
-    const err = await callChatCompletions('https://llm.example/v1', 'k', 'm', [], []).catch(e => e as AiUpstreamError);
+    let err: unknown;
+    try {
+      await callChatCompletions('https://llm.example/v1', 'k', 'm', [], []);
+    } catch (e) {
+      err = e;
+    }
     expect(err).toBeInstanceOf(AiUpstreamError);
-    expect(err.status).toBe(401);
-    expect(err.message).not.toContain('secret');
+    expect((err as AiUpstreamError).status).toBe(401);
+    expect((err as AiUpstreamError).message).not.toContain('secret');
   });
 });
