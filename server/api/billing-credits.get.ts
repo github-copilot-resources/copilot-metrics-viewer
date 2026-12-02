@@ -70,6 +70,8 @@ export interface BillingCreditsResponse {
   identityReconciliation?: 'unknown';
   monthlyQuota?: number;
   quotaUsedCredits?: number;
+  missingStoredLogins?: string[];
+
   usageItems: BillingUsageItem[];
 }
 
