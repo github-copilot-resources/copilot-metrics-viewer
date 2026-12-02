@@ -53,6 +53,14 @@ describe('emitAuditEvent', () => {
     spy.mockRestore();
   });
 
+  it('enables logging when runtime config parses the environment as boolean true', async () => {
+    setConfig({ auditLogEnabled: true });
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await emitAuditEvent('test', { action: 'test', outcome: 'allow' }, makeEvent());
+    expect(spy).toHaveBeenCalledOnce();
+    spy.mockRestore();
+  });
+
   it('emits single-line JSON with expected fields when enabled', async () => {
     setConfig({ auditLogEnabled: 'true' });
     setSession({ user: { login: 'alice', email: 'alice@example.com' } });
@@ -77,13 +85,25 @@ describe('emitAuditEvent', () => {
       action: 'view',
       outcome: 'allow',
       actor: 'alice',
-      sourceIp: '203.0.113.10',
+      sourceIp: '10.0.0.1',
       userAgent: 'vitest',
       requestId: 'req-123',
       target: 'octodemo',
       detail: { scope: 'organization', count: 3 },
     });
     expect(new Date(parsed.timestamp).toISOString()).toBe(parsed.timestamp);
+    spy.mockRestore();
+  });
+
+  it('escapes untrusted newlines and survives session lookup failure', async () => {
+    setConfig({ auditLogEnabled: 'true' });
+    const session = vi.spyOn(globalThis as any, 'getUserSession').mockRejectedValue(new Error('unavailable'));
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await emitAuditEvent('test', { action: 'view', outcome: 'deny', target: 'alice\nforged', detail: { value: 'x\ny' } }, makeEvent({ 'user-agent': 'agent\nforged' }));
+    const line = spy.mock.calls[0]![0] as string;
+    expect(line).not.toContain('\n');
+    expect(JSON.parse(line)).toMatchObject({ actor: 'anonymous', target: 'alice\nforged', userAgent: 'agent\nforged', detail: { value: 'x\ny' } });
+    session.mockRestore();
     spy.mockRestore();
   });
 
@@ -100,6 +120,7 @@ describe('emitAuditEvent', () => {
         password: 'pw',
         cookieValue: 'cookie',
         safe: 'kept',
+        nested: [{ authorization: 'Bearer sensitive', apiKey: 'key', safe: 'ok' }],
       },
     }, makeEvent({ authorization: 'token test' }));
 
@@ -111,6 +132,7 @@ describe('emitAuditEvent', () => {
       password: '[redacted]',
       cookieValue: '[redacted]',
       safe: 'kept',
+      nested: [{ authorization: '[redacted]', apiKey: '[redacted]', safe: 'ok' }],
     });
     spy.mockRestore();
   });

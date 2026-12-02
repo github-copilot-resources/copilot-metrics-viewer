@@ -55,12 +55,8 @@ export function initializeProxyAgent(exitOnError = false): ProxyAgent | null {
 function redactProxyCredentials(proxyUrl: string): string {
   try {
     const parsed = new URL(proxyUrl);
-    if (parsed.username || parsed.password) {
-      parsed.username = '***';
-      parsed.password = '***';
-    }
-    return parsed.toString();
+    return `${parsed.protocol}//${parsed.host}`;
   } catch {
-    return proxyUrl.replace(/\/\/([^/@:\s]+):([^/@\s]+)@/, '//***:***@');
+    return '[invalid proxy URL]';
   }
 }

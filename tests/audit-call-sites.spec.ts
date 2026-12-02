@@ -115,6 +115,14 @@ describe('audit call sites', () => {
     );
   });
 
+  it('records denied attempts to access another user', async () => {
+    mockEmitAuditEvent.mockResolvedValue(undefined);
+    setSession({ user: { login: 'bob' } });
+    setQuery({ scope: 'organization', githubOrg: 'octodemo', login: 'alice' });
+    await expect(myUsageHandler(makeEvent())).rejects.toMatchObject({ statusCode: 403 });
+    expect(mockEmitAuditEvent).toHaveBeenCalledWith('user_data.denied', expect.objectContaining({ outcome: 'deny', target: 'alice' }), expect.anything());
+  });
+
   it('emits user_data.viewed for admin drill-down data access', async () => {
     mockEmitAuditEvent.mockResolvedValue(undefined);
     setSession({ user: { login: 'admin' } });

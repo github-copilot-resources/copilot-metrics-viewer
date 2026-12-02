@@ -45,6 +45,9 @@ vi.mock('#app/nuxt', () => ({
   defineNuxtPlugin: (h: any) => h,
 }));
 
+const mockEmitAuditEvent = vi.hoisted(() => vi.fn());
+vi.mock('../server/utils/audit', () => ({ emitAuditEvent: mockEmitAuditEvent }));
+
 const mockRequireUsageAdmin = vi.fn();
 vi.mock('../server/utils/usage-admin', () => ({
   requireUsageAdmin: (...a: any[]) => mockRequireUsageAdmin(...a),
@@ -120,6 +123,7 @@ describe('sync.post — sync-billing-csv action', () => {
     // Note: outer try/catch wraps as 500. The point is the ingester wasn't kicked.
     expect(mockCreateBillingCsvJob).not.toHaveBeenCalled();
     expect(mockRunIngester).not.toHaveBeenCalled();
+    expect(mockEmitAuditEvent).not.toHaveBeenCalledWith('admin.sync.triggered', expect.objectContaining({ outcome: 'allow' }), expect.anything());
   });
 
   it('returns 503 when NUXT_GITHUB_BILLING_TOKEN is not configured', async () => {

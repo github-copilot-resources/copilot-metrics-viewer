@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const identifier = options.githubOrg || options.githubEnt || 'unknown';
-    await emitAuditEvent('admin.sync.triggered', {
+    const auditSync = () => emitAuditEvent('admin.sync.triggered', {
       action,
       outcome: 'allow',
       target: identifier,
@@ -87,6 +87,7 @@ export default defineEventHandler(async (event) => {
           headers
         });
 
+        await auditSync();
         return { action: 'sync-date', result };
       }
 
@@ -109,6 +110,7 @@ export default defineEventHandler(async (event) => {
         const successCount = results.filter(r => r.success).length;
         const failureCount = results.filter(r => !r.success).length;
 
+        await auditSync();
         return {
           action: 'sync-range',
           totalDays: results.length,
@@ -137,6 +139,7 @@ export default defineEventHandler(async (event) => {
         const successCount = results.filter(r => r.success).length;
         const failureCount = results.filter(r => !r.success).length;
 
+        await auditSync();
         return {
           action: 'sync-gaps',
           gapsDetected,
@@ -158,6 +161,7 @@ export default defineEventHandler(async (event) => {
           options.githubTeam
         );
 
+        await auditSync();
         return {
           action: 'sync-last-28',
           ...bulkResult
@@ -169,6 +173,7 @@ export default defineEventHandler(async (event) => {
         const failed = await getFailedSyncsForScope(options.scope!, identifier, options.githubTeam);
 
         if (failed.length === 0) {
+          await auditSync();
           return { action: 'retry-failed', retried: 0, successCount: 0, failureCount: 0, results: [] };
         }
 
@@ -186,6 +191,7 @@ export default defineEventHandler(async (event) => {
         }
 
         const successCount = results.filter(r => r.success).length;
+        await auditSync();
         return {
           action: 'retry-failed',
           retried: failed.length,
@@ -203,6 +209,7 @@ export default defineEventHandler(async (event) => {
         }
         const removed = await clearFailedSyncsForScope(scope, identifier, options.githubTeam);
         logger.info(`Cleared ${removed} failed sync row(s) for ${scope}:${identifier}`);
+        await auditSync();
         return { action: 'clear-failed', removed };
       }
 
@@ -254,6 +261,7 @@ export default defineEventHandler(async (event) => {
           throw e;
         }
 
+        await auditSync();
         await emitAuditEvent('admin.billing_csv.triggered', {
           action,
           outcome: 'allow',
@@ -301,6 +309,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 503, statusMessage: 'NUXT_BILLING_ENTERPRISE not configured' });
         }
         const cancelled = await cancelInFlightBillingCsvJobs(enterprise);
+        await auditSync();
         return { action, cancelled };
       }
 
@@ -316,6 +325,7 @@ export default defineEventHandler(async (event) => {
           throw createError({ statusCode: 400, statusMessage: 'jobId (positive integer) required' });
         }
         const dismissed = await dismissBillingCsvJob(jobId);
+        await auditSync();
         return { action, jobId, dismissed };
       }
 

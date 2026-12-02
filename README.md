@@ -38,6 +38,10 @@ The application supports two operating modes:
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for setup instructions for each mode.
 
+## Security audit logging
+
+Set `NUXT_AUDIT_LOG_ENABLED=true` to emit best-effort, single-line JSON audit events to server stdout; the default is disabled. Events include logins or email addresses, target users, IP addresses, and request metadata: restrict access to logs and set retention according to your privacy policy. `sourceIp`, when available, is the direct socket peer, which may be a reverse proxy; forwarded IP and request ID headers are not trusted as identity evidence. Audit logging does not cover every endpoint or replace access controls. Never put credentials in query parameters or audit detail values.
+
 ## Application Overview
 
 The GitHub Copilot Metrics Viewer provides comprehensive analytics through an intuitive dashboard interface:

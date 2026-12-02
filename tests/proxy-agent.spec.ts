@@ -73,6 +73,15 @@ describe('initializeProxyAgent', () => {
     expect(result).toBe(mockProxyAgentInstance);
   });
 
+  it.each(['http://user%40domain:pa%2Fss@proxy.example.com:8080', 'http://username@proxy.example.com', 'http://user@invalid:badport', 'http://proxy.example.com/?token=sensitive'])('does not log credentials for %s', (url) => {
+    process.env.HTTP_PROXY = url;
+    delete process.env.CUSTOM_CA_PATH;
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    initializeProxyAgent();
+    expect(info.mock.calls[0]![0]).not.toMatch(/user|pa%2Fss|sensitive/);
+    info.mockRestore();
+  });
+
   it('reads the CA file and passes tls options when CUSTOM_CA_PATH is set and file exists', () => {
     process.env.HTTP_PROXY = 'http://proxy.example.com:8080';
     process.env.CUSTOM_CA_PATH = '/certs/custom-ca.crt';

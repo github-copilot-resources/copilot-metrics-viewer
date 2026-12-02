@@ -7,7 +7,7 @@ export interface AuditEventDetails {
   detail?: Record<string, unknown>;
 }
 
-const SENSITIVE_DETAIL_KEY = /token|secret|password|cookie/i;
+const SENSITIVE_DETAIL_KEY = /token|secret|password|cookie|authorization|api[_-]?key|credential/i;
 
 export async function emitAuditEvent(
   eventName: string,
@@ -16,7 +16,8 @@ export async function emitAuditEvent(
 ): Promise<void> {
   try {
     const config = useRuntimeConfig(event);
-    if (((config.auditLogEnabled as string | undefined) ?? 'false') !== 'true') {
+    const enabled: unknown = config.auditLogEnabled;
+    if (enabled !== true && enabled !== 'true') {
       return;
     }
 
@@ -60,17 +61,7 @@ async function resolveActor(event?: H3Event<EventHandlerRequest>): Promise<strin
 }
 
 function resolveSourceIp(event?: H3Event<EventHandlerRequest>): string | undefined {
-  const forwardedFor = readHeader(event, 'x-forwarded-for');
-  if (forwardedFor) {
-    const first = forwardedFor.split(',')[0]?.trim();
-    if (first) return first;
-  }
-
-  return readHeader(event, 'x-real-ip')
-    || readHeader(event, 'cf-connecting-ip')
-    || readHeader(event, 'true-client-ip')
-    || readHeader(event, 'fastly-client-ip')
-    || event?.node?.req?.socket?.remoteAddress;
+  return event?.node?.req?.socket?.remoteAddress;
 }
 
 function resolveRequestId(event?: H3Event<EventHandlerRequest>): string | undefined {

@@ -157,6 +157,12 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
     if (!myLogin || requestedLogin.toLowerCase() !== myLogin.toLowerCase()) {
       const isAdmin = await isUsageAdminForEvent(event);
       if (!isAdmin) {
+        await emitAuditEvent('user_data.denied', {
+          action: 'view',
+          outcome: 'deny',
+          target: requestedLogin,
+          detail: { scope: options.scope },
+        }, event);
         throw createError({
           statusCode: 403,
           statusMessage: 'Forbidden: only usage admins can view another user\'s activity.',
