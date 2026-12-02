@@ -332,7 +332,7 @@ import AiChatPanel from './AiChatPanel.vue'
 import AdminPanel from './AdminPanel.vue'
 import { Options } from '@/model/Options';
 import { useRoute } from 'vue-router';
-import { applyHiddenTabs, applyHistoricalModeFilter, shouldShowActiveTabLoading } from '@/utils/tabUtils';
+import { applyHiddenTabs, applyHistoricalModeFilter, getInitialRouteTab, shouldShowActiveTabLoading } from '@/utils/tabUtils';
 import { routeParamStr } from '@/utils/routeUtils';
 import { resolveDisplayName } from '#shared/utils/resolveDisplayName';
 
@@ -622,10 +622,8 @@ export default defineNuxtComponent({
     // Filter out hidden tabs based on NUXT_PUBLIC_HIDDEN_TABS environment variable
     this.tabItems = applyHiddenTabs(this.tabItems, this.config.public.hiddenTabs as string);
 
-    // Auto-switch to teams tab when a /reportsto/:upn URL is visited
-    if (this.route?.params?.upn && this.tabItems.includes('teams')) {
-      this.tab = 'teams';
-    }
+    const initialRouteTab = getInitialRouteTab(this.tabItems, this.route?.params || {});
+    if (initialRouteTab) this.tab = initialRouteTab;
   },
   async mounted() {
     // Probe the admin gate AND billing-token-configured flag. The endpoint never
@@ -660,6 +658,11 @@ export default defineNuxtComponent({
     this.$watch(() => (this.route as ReturnType<typeof useRoute>).params.upn, (newUpn: string | string[] | undefined) => {
       if (newUpn && this.tabItems.includes('teams')) {
         this.tab = 'teams';
+      }
+    });
+    this.$watch(() => (this.route as ReturnType<typeof useRoute>).params.team, (newTeam: string | string[] | undefined) => {
+      if (newTeam && this.tabItems.includes('team')) {
+        this.tab = 'team';
       }
     });
 

@@ -48,3 +48,9 @@ export function shouldShowActiveTabLoading(state: ActiveTabLoadingState): boolea
 
     return !state.metricsReady;
 }
+
+export function getInitialRouteTab(tabItems: string[], params: Record<string, unknown>): string | null {
+    if (params.team && tabItems.includes('team')) return 'team'
+    if (params.upn && tabItems.includes('teams')) return 'teams'
+    return null
+}
