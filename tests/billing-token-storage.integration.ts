@@ -207,3 +207,16 @@ describe('billing CSV chunk atomicity in real isolated PostgreSQL', () => {
     }
   });
 });
+
+describe('large billing CSV upsert in real isolated PostgreSQL', () => {
+  it('writes more rows than fit in one 65,535-parameter statement and stays idempotent', async () => {
+    const pool = getPool();
+    await pool.query('TRUNCATE billing_credit_usage');
+    // 4,000 rows x 22 columns = 88,000 bind parameters, above PostgreSQL's limit.
+    const rows = Array.from({ length: 4000 }, (_, i) => ({ ...row, username: `bulk-user-${i}` }));
+    expect(await upsertBillingCreditRows(rows)).toBe(4000);
+    expect(await upsertBillingCreditRows(rows)).toBe(4000);
+    const { rows: counted } = await pool.query('SELECT COUNT(*)::int AS n FROM billing_credit_usage');
+    expect(counted[0].n).toBe(4000);
+  });
+});

@@ -44,10 +44,13 @@ const UPSERT_COLUMNS = [
   'input', 'output', 'cache_read', 'cache_write',
 ] as const;
 
+// PostgreSQL allows at most 65,535 bind parameters per statement (22 per row).
+const UPSERT_CHUNK_SIZE = 2000;
+
 /**
  * Bulk upsert. Rows MUST all be for the same enterprise (no cross-tenant mixing).
- * Uses a single multi-row INSERT ... ON CONFLICT for efficiency — Postgres handles
- * batches of several thousand rows fine in one statement.
+ * Uses multi-row INSERT ... ON CONFLICT statements in chunks of UPSERT_CHUNK_SIZE rows
+ * to stay under PostgreSQL's bind-parameter limit.
  *
  * **PK collapse:** the input CSV can contain multiple rows that share the same
  * primary key `(enterprise, date, sku, username, organization, repository,
@@ -74,38 +77,44 @@ export async function upsertBillingCreditRows(rows: BillingCreditRow[], client?:
 
   const db = client ?? getPool();
 
-  // Build a flat parameter list.
-  const valuesSql: string[] = [];
-  const params: unknown[] = [];
-  rows.forEach((row, i) => {
-    const base = i * UPSERT_COLUMNS.length;
-    const placeholders = UPSERT_COLUMNS.map((_, j) => `$${base + j + 1}`).join(',');
-    valuesSql.push(`(${placeholders})`);
-    params.push(
-      row.enterprise, row.date, row.product, row.sku, row.username,
-      row.organization, row.repository, row.cost_center_name, row.model,
-      row.unit_type, row.applied_cost_per_quantity, row.quantity,
-      row.gross_amount, row.net_amount, row.discount_amount,
-      row.aic_quantity, row.aic_gross_amount, row.total_monthly_quota,
-      row.input, row.output, row.cache_read, row.cache_write,
-    );
-  });
-
   const updateSet = UPSERT_COLUMNS
     .filter(c => !['enterprise', 'date', 'sku', 'username', 'organization', 'repository', 'model'].includes(c))
     .map(c => `${c} = EXCLUDED.${c}`)
     .concat(['ingested_at = NOW()'])
     .join(', ');
 
-  const sql = `
-    INSERT INTO billing_credit_usage (${UPSERT_COLUMNS.join(',')})
-    VALUES ${valuesSql.join(',')}
-    ON CONFLICT (enterprise, date, sku, username, organization, repository, model)
-    DO UPDATE SET ${updateSet}
-  `;
+  // Rows are collapsed by PK first, so chunks never contain duplicate keys.
+  // Chunks run sequentially on the same db handle, preserving the caller's transaction.
+  let written = 0;
+  for (let start = 0; start < rows.length; start += UPSERT_CHUNK_SIZE) {
+    const chunk = rows.slice(start, start + UPSERT_CHUNK_SIZE);
+    const valuesSql: string[] = [];
+    const params: unknown[] = [];
+    chunk.forEach((row, i) => {
+      const base = i * UPSERT_COLUMNS.length;
+      const placeholders = UPSERT_COLUMNS.map((_, j) => `$${base + j + 1}`).join(',');
+      valuesSql.push(`(${placeholders})`);
+      params.push(
+        row.enterprise, row.date, row.product, row.sku, row.username,
+        row.organization, row.repository, row.cost_center_name, row.model,
+        row.unit_type, row.applied_cost_per_quantity, row.quantity,
+        row.gross_amount, row.net_amount, row.discount_amount,
+        row.aic_quantity, row.aic_gross_amount, row.total_monthly_quota,
+        row.input, row.output, row.cache_read, row.cache_write,
+      );
+    });
 
-  const result = await db.query(sql, params);
-  return result.rowCount ?? rows.length;
+    const sql = `
+      INSERT INTO billing_credit_usage (${UPSERT_COLUMNS.join(',')})
+      VALUES ${valuesSql.join(',')}
+      ON CONFLICT (enterprise, date, sku, username, organization, repository, model)
+      DO UPDATE SET ${updateSet}
+    `;
+
+    const result = await db.query(sql, params);
+    written += result.rowCount ?? chunk.length;
+  }
+  return written;
 }
 
 /**
