@@ -24,13 +24,13 @@ export default defineEventHandler(async (event) => {
     const url = event.node.req.url || '';
 
     const healthCheckPaths = ['/api/health', '/api/live', '/api/ready'];
-    // Skip authentication for non-API routes, health checks, auth session, and org picker
-    if (!url.startsWith('/api/') || healthCheckPaths.includes(url) || url.startsWith('/api/_auth/') || url.startsWith('/api/auth/') || url.startsWith('/api/installations') || url.startsWith('/api/msal/')) {
+    // Skip authentication for non-API routes, health checks, auth session, AI chat, and org picker
+    if (!url.startsWith('/api/') || healthCheckPaths.includes(url) || url.startsWith('/api/_auth/') || url.startsWith('/api/auth/') || url.startsWith('/api/ai/') || url.startsWith('/api/installations') || url.startsWith('/api/msal/')) {
         return;
     }
 
     // A request header is not a validated identity. Auth-enabled deployments
-    // require a session for all protected APIs, including admin and AI routes.
+    // require a session for all protected APIs, including admin routes.
     const requireAuth = config.public.requireAuth || config.public.usingGithubAuth || config.public.isPublicApp || !!config.public.authProviders;
     if (requireAuth) {
         const session = await getUserSession(event).catch(() => null);
@@ -42,9 +42,6 @@ export default defineEventHandler(async (event) => {
     if (url.startsWith('/api/admin/')) {
         await requireUsageAdmin(event);
     }
-
-    // AI chat selects its own token and does not use GitHub metrics headers.
-    if (url.startsWith('/api/ai/')) return;
 
     // When historical mode is enabled, metrics come from DB — auth is optional
     // (the handler will request auth only if it needs to sync from the API)

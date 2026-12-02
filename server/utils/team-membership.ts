@@ -8,10 +8,12 @@
  * productivity data must not be exposed to people who are not their direct
  * collaborators.
  *
- * With authentication configured, only allowlisted admins bypass this gate.
- * An empty allowlist grants no admin access.
+ * The gate is OPT-IN and only activates when NUXT_USAGE_ADMINS is populated.
+ * With an empty allowlist every caller is treated as an admin and this gate
+ * is a no-op — a deployment operator must opt INTO row-level scoping by
+ * declaring the admin set.
  *
- * Policy:
+ * Policy (only relevant when NUXT_USAGE_ADMINS is set):
  *   - Usage admins (NUXT_USAGE_ADMINS) — see all teams.
  *   - PAT-mode deployments (no OAuth provider) — bypassed, no session
  *     identity to gate on. Operators are expected to lock these down at the

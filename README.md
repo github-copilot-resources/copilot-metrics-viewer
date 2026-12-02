@@ -492,22 +492,31 @@ Comma-separated allowlist of logins or email addresses that get **administrator 
 * Query any team on the Teams tab, including enterprise-scope team queries
 * Use the `?login=<other-user>` override on `/api/my-usage` and `/api/user-metrics-history`
 
-In deployments with authentication configured, the gate is **closed by default**: an empty `NUXT_USAGE_ADMINS` grants no admin privileges. List the logins or email addresses that may see other users' data and use admin endpoints. Other signed-in users are restricted to their own rows. There is no automatic elevation from GitHub organization or enterprise roles.
+The gate is **opt-in**: when `NUXT_USAGE_ADMINS` is empty (default), the admin gate is **inactive** and every authenticated caller is treated as an admin — the dashboard behaves as it did before the allowlist was introduced. Populate the variable to enable row-level scoping (e.g. for GDPR / Austrian works-council compliance per [issue #398](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/398)); once set, anyone not on the list is restricted to their own row.
 
 ```
+# Opt-in mode: empty allowlist → gate inactive, all authenticated users see everything
+NUXT_USAGE_ADMINS=
+
+# Enable row-level scoping — only these logins/emails see cross-user data
 NUXT_USAGE_ADMINS=alice,bob@company.com
 ```
 
-PAT/no-auth deployments have no user identity and remain open to everyone who can reach the dashboard; protect them at the network layer.
+> [!IMPORTANT]
+> **Behaviour changes across recent releases:**
+> - **3.11.0** introduced `NUXT_USAGE_ADMINS` as a *closed-by-default* gate (empty = nobody is admin).
+> - The current release restores **opt-in** semantics: empty = everyone is admin. GitHub org owners no longer need to be listed to see other users' data unless you deliberately turn the gate on.
+> - There is **no automatic elevation from GitHub org/enterprise roles** — admin status is determined solely by this env var. If you want row-level scoping, list the small set of humans who should see cross-user data.
+> - **PAT-mode** (no OAuth provider configured — `NUXT_PUBLIC_REQUIRE_AUTH`, `NUXT_PUBLIC_USING_GITHUB_AUTH`, `NUXT_PUBLIC_IS_PUBLIC_APP`, `NUXT_PUBLIC_AUTH_PROVIDERS` all unset) always bypasses this gate, because there is no per-user identity to gate on. Lock PAT-mode deployments down at the network layer.
 
 > [!NOTE]
 > When `NUXT_GITHUB_BILLING_TOKEN` is unset, the Billing tab is shown to all users (admin or not) but renders a configuration-help placeholder instead of fetching data; the `NUXT_USAGE_ADMINS` gate only applies once the token is configured.
 
 The Billing tab exposes aggregate breakdowns (model / SKU / cost center) and an admin per-user breakdown. Per-user attribution depends on attributable billing rows; an empty checked batch is explained without hiding the table or diagnosing enterprise-wide attribution. Other pages remain reachable and unknown until requested. The User Metrics `ai_credits_used` column and the My Usage spend card are independent of this.
 
-##### What non-admins see
+##### What non-admins see (only when `NUXT_USAGE_ADMINS` is populated)
 
-In authenticated deployments, row-level scoping applies even when the allowlist is empty.
+Row-level scoping only applies when the allowlist is set. With an empty allowlist every column below reads as "✅ all" for every caller.
 
 | Surface | Non-admin | Admin |
 |---|---|---|
