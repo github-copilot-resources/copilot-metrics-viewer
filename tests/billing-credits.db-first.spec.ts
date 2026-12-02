@@ -30,6 +30,10 @@ vi.hoisted(() => {
     h[k] = v;
     (globalThis as any).__test_response_headers = h;
   };
+  Object.assign(globalThis, { removeResponseHeader: (_e: unknown, k: string) => {
+    const headers = Reflect.get(globalThis, '__test_response_headers') as Record<string, string> | undefined;
+    if (headers) delete headers[k];
+  } });
   (globalThis as any).$fetch = vi.fn();
 });
 
@@ -69,6 +73,7 @@ vi.mock('../server/services/billing-credit-reader', async (importOriginal) => ({
 import billingHandler from '../server/api/billing-credits.get';
 import byUserHandler from '../server/api/billing-credits-by-user.get';
 import topUsersHandler from '../server/api/billing-credits-top-users.get';
+import summaryHandler from '../server/api/billing-summary.get';
 import { requireUsageAdmin } from '../server/utils/usage-admin';
 
 const fetchMock = globalThis.$fetch as unknown as ReturnType<typeof vi.fn>;
@@ -456,4 +461,63 @@ describe('GET /api/billing-credits-top-users — DB-only top-N branch', () => {
     expect(caught.data?.reason).toBe('top-users-requires-db');
     expect(mockAggregateTopUsers).not.toHaveBeenCalled();
   });
+});
+
+
+describe('GET /api/billing-summary', () => {
+  it('is disabled by default even for authenticated callers', async () => {
+    setQuery({ year: '2026', month: '6', scope: 'enterprise', githubEnt: 'ent-x' });
+    await expect(summaryHandler({} as Parameters<typeof summaryHandler>[0])).rejects.toMatchObject({ statusCode: 404 });
+    expect(mockDecide).not.toHaveBeenCalled();
+  });
+
+  it('returns only monthly allowlisted totals and model aggregates, ignoring identity filters', async () => {
+    setConfig({ billingEnterprise: 'ent-x', githubBillingToken: 'tok', public: { billingSummaryForAll: true } });
+    setQuery({ year: '2026', month: '6', scope: 'enterprise', githubEnt: 'ent-x', user: 'private', day: '5', model: 'm1', since: '2026-06-05' });
+    mockDecide.mockResolvedValue({ source: 'db' });
+    mockAggregate.mockResolvedValue({ timePeriod: { year: 2026, month: 6 }, user: 'private', usageItems: [
+      { model: 'm1', user: 'private', repositoryName: 'secret', netQuantity: 2, discountQuantity: 1, grossAmount: 4, netAmount: 3 },
+      { model: 'm1', user: 'other', netQuantity: 1, discountQuantity: 0, grossAmount: 2, netAmount: 1 },
+    ] });
+    const response = await summaryHandler({ context: {} } as Parameters<typeof summaryHandler>[0]);
+    expect(mockAggregate).toHaveBeenCalledWith('ent-x', expect.objectContaining({ startDate: '2026-06-01', endDate: '2026-06-30' }), {});
+    expect(response).toEqual({ timePeriod: { year: 2026, month: 6 }, totals: { credits: 4, grossAmount: 6, netAmount: 4 }, models: [{ model: 'm1', credits: 4, grossAmount: 6, netAmount: 4 }] });
+    expect(JSON.stringify(response)).not.toMatch(/private|other|secret|repository|user/i);
+  });
+  it('does not forward user, day, model or other narrowing filters to live GitHub', async () => {
+    setConfig({ billingEnterprise: 'ent-x', githubBillingToken: 'tok', public: { billingSummaryForAll: true } });
+    setQuery({ year: '2026', month: '6', scope: 'enterprise', githubEnt: 'ent-x', user: 'private', day: '5', model: 'm1', cost_center_id: 'secret' });
+    mockDecide.mockResolvedValue({ source: 'live', reason: 'sensitive reason' });
+    fetchMock.mockResolvedValue({ timePeriod: { year: 2026, month: 6 }, usageItems: [{ model: 'm1', user: 'private', repositoryName: 'secret', netQuantity: 2, discountQuantity: 1, grossAmount: 4, netAmount: 3 }] });
+    const response = await summaryHandler({ context: {} } as Parameters<typeof summaryHandler>[0]);
+    const url = new URL(fetchMock.mock.calls[0]![0]);
+    expect([...url.searchParams.keys()].sort()).toEqual(['month', 'year']);
+    expect(JSON.stringify(response)).not.toMatch(/private|secret|repository|user/i);
+    expect(getHeader('X-Data-Source-Reason')).toBeUndefined();
+    expect(getHeader('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('rejects invalid months and sanitizes upstream errors', async () => {
+    setConfig({ billingEnterprise: 'ent-x', githubBillingToken: 'tok', public: { billingSummaryForAll: true } });
+    setQuery({ year: '2026', month: '13' });
+    await expect(summaryHandler({ context: {} } as Parameters<typeof summaryHandler>[0])).rejects.toMatchObject({ statusCode: 400 });
+    expect(mockDecide).not.toHaveBeenCalled();
+    setQuery({ year: '2026', month: '6', scope: 'enterprise', githubEnt: 'ent-x' });
+    mockDecide.mockResolvedValue({ source: 'live', reason: 'sensitive reason' });
+    fetchMock.mockRejectedValue(Object.assign(new Error('private-user'), { data: { user: 'private-user' } }));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await expect(summaryHandler({ context: {} } as Parameters<typeof summaryHandler>[0])).rejects.toMatchObject({ statusCode: 502, statusMessage: 'Billing summary unavailable' });
+      expect(getHeader('X-Data-Source-Reason')).toBeUndefined();
+    } finally { consoleError.mockRestore(); }
+  });
+
+  it.each([billingHandler, byUserHandler, topUsersHandler])('keeps admin endpoints gated when summary is enabled', async handler => {
+    setConfig({ billingEnterprise: 'ent-x', githubBillingToken: 'tok', public: { billingSummaryForAll: true } });
+    setQuery({ year: '2026', month: '6', scope: 'enterprise', githubEnt: 'ent-x', logins: 'private' });
+    vi.mocked(requireUsageAdmin).mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
+    await expect(handler({ context: {} } as Parameters<typeof handler>[0])).rejects.toMatchObject({ statusCode: 403 });
+    expect(mockDecide).not.toHaveBeenCalled();
+  });
+
 });

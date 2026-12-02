@@ -1,4 +1,6 @@
 import { createLogger } from '../utils/logger';
+import type { H3Event } from 'h3';
+import type { QueryObject } from 'ufo';
 
 /**
  * GET /api/billing-credits — admin only
@@ -80,17 +82,18 @@ export interface BillingCreditsResponse {
 export { buildBillingApiUrl } from '../utils/billing-url';
 
 export default defineEventHandler(async (event): Promise<BillingCreditsResponse> => {
-  const logger = createLogger('billing-credits', event.context);
   const query = getQuery(event);
   const options = Options.fromQuery(query);
-  const config = useRuntimeConfig(event);
-
-  // ── Admin gate ─────────────────────────────────────────────────────────────
-  // In mock mode, skip the admin check so the fixture-driven E2E tests can
-  // exercise the tab without configuring NUXT_USAGE_ADMINS.
   if (!options.isDataMocked) {
     await requireUsageAdmin(event);
   }
+  return loadBillingCredits(event, query);
+});
+
+export async function loadBillingCredits(event: H3Event, query: QueryObject): Promise<BillingCreditsResponse> {
+  const logger = createLogger('billing-credits', event.context);
+  const options = Options.fromQuery(query);
+  const config = useRuntimeConfig(event);
 
   // ── Mock mode ──────────────────────────────────────────────────────────────
   if (options.isDataMocked) {
@@ -281,4 +284,4 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
       data: err.data,
     });
   }
-});
+}

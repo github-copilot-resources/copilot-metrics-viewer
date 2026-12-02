@@ -129,6 +129,7 @@ export default defineNuxtConfig({
     // (NUXT_USAGE_ADMINS). Closed-by-default: empty list = nobody is admin.
     usageAdmins: '',
     public: {
+      billingSummaryForAll: false, // NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL
       isDataMocked: false,  // can be overridden by NUXT_PUBLIC_IS_DATA_MOCKED environment variable
       scope: 'organization',  // can be overridden by NUXT_PUBLIC_SCOPE environment variable
       githubOrg: '',

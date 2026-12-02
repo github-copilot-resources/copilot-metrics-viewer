@@ -78,6 +78,7 @@
           </div>
         </div>
       </div>
+      <v-autocomplete v-model="selectedModel" :items="modelOptions" label="Filter by model" clearable density="compact" variant="outlined" hide-details class="mt-3" data-testid="billing-model-filter" />
     </v-card>
 
     <v-main class="p-2">
@@ -339,7 +340,7 @@
                   </span>
                 </v-card-title>
                 <v-card-subtitle class="text-caption text-medium-emphasis pb-2">
-                  Source: Copilot Metrics API (<code>totals_by_cli.token_usage</code>) · {{ dateRangeDescription || 'last 28 days' }}
+                  Source: Copilot Metrics API (<code>totals_by_cli.token_usage</code>) · {{ dateRangeDescription || 'last 28 days' }} · all models
                 </v-card-subtitle>
                 <v-card-text>
                   <div v-if="topTokensChartData" style="height: 280px">
@@ -390,7 +391,10 @@
                 hide-details
               />
             </v-card-text>
+            <div v-if="selectedModel && perUserLoading" class="text-caption px-4 py-2">Checking all users for the selected model; results are incomplete until loading finishes.</div>
+            <div v-if="selectedModel && failedLogins.size" class="text-caption text-error px-4 py-2">Some users could not be checked; the filtered result is incomplete. Retry per-user billing above.</div>
             <v-data-table-server
+              v-if="!selectedModel || (!perUserLoading && !failedLogins.size)"
               :items="perUserPageRows"
               :items-length="searchedPerUserRows.length"
               :headers="perUserHeaders"
@@ -606,6 +610,18 @@ export default defineComponent({
       reason: null,
     });
 
+    const selectedModel = ref<string | null>(null);
+    watch(selectedModel, () => {
+      billingGeneration++;
+      billingByLogin.clear();
+      loadedLogins.clear();
+      failedLogins.clear();
+      inFlightLogins.clear();
+      perUserLoading.value = false;
+      tableOptions.value = { ...tableOptions.value, page: 1 };
+      loadVisibleBillingPage();
+    });
+
     const { data, pending, error } = await useFetch<BillingCreditsResponse>('/api/billing-credits', {
       query: billingQuery,
       server: false,
@@ -624,6 +640,7 @@ export default defineComponent({
 
     const topSpendersQuery = computed<Record<string, string>>(() => ({
       ...billingQuery.value,
+      ...(selectedModel.value ? { model: selectedModel.value } : {}),
       limit: '10',
       metric: 'auto',
     }));
@@ -705,10 +722,12 @@ export default defineComponent({
         for (let i = 0; i < needed.length; i += 50) {
           const chunk = needed.slice(i, i + 50);
           const qp: Record<string, string> = { ...query, logins: chunk.join(',') };
+          if (selectedModel.value && dataSource.value.source === 'db') qp.model = selectedModel.value;
           try {
             const resp = await $fetch<BillingCreditsResponse>('/api/billing-credits-by-user', { query: qp });
             if (generation !== billingGeneration) return;
             for (const it of resp.usageItems ?? []) {
+              if (selectedModel.value && it.model !== selectedModel.value) continue;
               const u = (it.user || '').trim();
               if (!u) continue;
               const key = u.toLowerCase();
@@ -760,7 +779,8 @@ export default defineComponent({
 
     function loadVisibleBillingPage(): void {
       visibleLogins.value = perUserPageRows.value.map(row => row.user);
-      void loadBillingForLogins(visibleLogins.value);
+      const logins = selectedModel.value ? perUserRows.value.map(row => row.user) : visibleLogins.value;
+      void loadBillingForLogins(logins);
     }
 
     // Billing responses may reorder a page, but cannot select another batch.
@@ -774,7 +794,9 @@ export default defineComponent({
       loadVisibleBillingPage();
     }
 
-    const items = computed<BillingUsageItem[]>(() => data.value?.usageItems ?? []);
+    const allItems = computed<BillingUsageItem[]>(() => data.value?.usageItems ?? []);
+    const modelOptions = computed(() => [...new Set(allItems.value.map(item => item.model).filter(Boolean))].sort());
+    const items = computed(() => selectedModel.value ? allItems.value.filter(item => item.model === selectedModel.value) : allItems.value);
 
     /**
      * Human-readable label for the billing period returned by GitHub.
@@ -835,7 +857,10 @@ export default defineComponent({
     });
     const searchedPerUserRows = computed<PerUserRow[]>(() => {
       const query = (perUserSearch.value ?? '').trim().toLocaleLowerCase();
-      return query ? perUserRows.value.filter(row => row.user.toLocaleLowerCase().includes(query)) : perUserRows.value;
+      return perUserRows.value.filter(row =>
+        (!query || row.user.toLocaleLowerCase().includes(query)) &&
+        (!selectedModel.value || billingByLogin.get(row.user.toLowerCase())?.models.has(selectedModel.value))
+      );
     });
     const perUserPageRows = computed(() => {
       const { page, itemsPerPage, sortBy } = tableOptions.value;
@@ -1013,7 +1038,7 @@ export default defineComponent({
     return {
       data, pending, error, items, periodLabel,
       selectedMonth, currentMonthIso, shiftMonth, isCurrentMonth,
-      monthView, rangeLabel,
+      monthView, rangeLabel, selectedModel, modelOptions,
       totalCredits, totalGrossAmount, totalNetAmount,
       errorReason, headers,
       perUserRows, searchedPerUserRows, perUserPageRows, perUserSearch, perUserHeaders, tableOptions,
@@ -1021,7 +1046,7 @@ export default defineComponent({
       failedLogins, retryBilling,
       topSpendersData, topSpendersChartData, topSpendersChartOptions, topSpendersPending, topSpendersCount, topSpendersMetric,
       topTokensChartData, topTokensChartOptions,
-      dataSourceBadge, billingSourceLabel,
+      dataSource, dataSourceBadge, billingSourceLabel,
       userDetailLogin, userDetailQueryParams, openUserDetail,
     };
   },

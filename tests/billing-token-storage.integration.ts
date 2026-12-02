@@ -10,6 +10,7 @@ import { parseBillingCsv } from '../server/services/billing-csv-parser';
 import { deleteBillingCreditRowsForRange, upsertBillingCreditRows } from '../server/storage/billing-credit-usage-storage';
 import { createBillingCsvJob, getBillingCsvJob } from '../server/storage/billing-csv-sync-status-storage';
 import { runBillingCsvIngester } from '../server/services/billing-csv-ingester';
+import { aggregateForBillingByUser, resolveWindow } from '../server/services/billing-credit-reader';
 
 let container = '';
 const tokenColumns = ['input', 'output', 'cache_read', 'cache_write'] as const;
@@ -218,5 +219,28 @@ describe('large billing CSV upsert in real isolated PostgreSQL', () => {
     expect(await upsertBillingCreditRows(rows)).toBe(4000);
     const { rows: counted } = await pool.query('SELECT COUNT(*)::int AS n FROM billing_credit_usage');
     expect(counted[0].n).toBe(4000);
+  });
+});
+
+
+describe('model-filtered per-user reads in real PostgreSQL', () => {
+  it('filters before returning the requested roster and keeps alias mapping', async () => {
+    await initSchema();
+    await getPool().query('TRUNCATE billing_credit_usage');
+    const enterprise = 'synthetic-model-filter';
+    const date = '2026-10-25';
+    await upsertBillingCreditRows([
+      { ...row, enterprise, date, username: 'billing-alias', model: "model'quoted" },
+      { ...row, enterprise, date, username: 'billing-alias', model: 'other-model' },
+      { ...row, enterprise, date, username: 'other-user', model: 'other-model' },
+    ]);
+    process.env.NUXT_BILLING_USER_ALIASES = '{"billing-alias":"canonical"}';
+    try {
+      const result = await aggregateForBillingByUser(enterprise, resolveWindow({ year: 2026, month: 10 }), ['canonical', 'other-user'], { model: "model'quoted" });
+      expect(result.usageItems).toHaveLength(1);
+      expect(result.usageItems[0]).toMatchObject({ user: 'canonical', model: "model'quoted" });
+    } finally {
+      delete process.env.NUXT_BILLING_USER_ALIASES;
+    }
   });
 });

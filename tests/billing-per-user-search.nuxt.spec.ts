@@ -10,6 +10,8 @@ mockNuxtImport('useFetch', () => useFetchMock);
 
 type Vm = {
   perUserSearch: string;
+  selectedModel: string | null;
+  dataSource: { source: string | null; syncedAt: string | null; reason: string | null };
   searchedPerUserRows: { user: string }[];
   perUserPageRows: { user: string }[];
   tableOptions: { page: number };
@@ -77,4 +79,33 @@ describe('billing per-user search', () => {
     await flushPromises();
     expect(vm.searchedPerUserRows).toHaveLength(30);
   });
+  it('filters the entire roster by model before paging, including users outside the first page', async () => {
+    const { vm, fetch } = await mountWithUsers(60);
+    fetch.mockImplementation((_url, { query }) => Promise.resolve({
+      usageItems: query.logins.split(',').filter((user: string) => user.endsWith('9'))
+        .map((user: string) => ({ user, model: 'model-b', netQuantity: 1, discountQuantity: 0, grossAmount: 1, netAmount: 1 })),
+    }));
+    vm.dataSource = { source: 'db', syncedAt: null, reason: null };
+    vm.selectedModel = 'model-b';
+    await flushPromises();
+    expect(fetch.mock.calls.every(([, options]) => options.query.model === 'model-b')).toBe(true);
+    expect(vm.searchedPerUserRows.map(row => row.user)).toEqual(['fake-user-009', 'fake-user-019', 'fake-user-029', 'fake-user-039', 'fake-user-049', 'fake-user-059']);
+    expect(vm.perUserPageRows).toHaveLength(6);
+  });
+
+  it('filters live rows client-side and restores the roster on clear', async () => {
+    const { vm, fetch } = await mountWithUsers(30);
+    fetch.mockImplementation((_url, { query }) => Promise.resolve({
+      usageItems: query.logins.split(',').map((user: string) => ({ user, model: user.endsWith('9') ? 'model-b' : 'model-a', netQuantity: 1, discountQuantity: 0, grossAmount: 1, netAmount: 1 })),
+    }));
+    vm.selectedModel = 'model-b';
+    await flushPromises();
+    expect(fetch.mock.calls.length).toBeGreaterThan(0);
+    expect(fetch.mock.calls.every(([, options]) => !options.query.model)).toBe(true);
+    expect(vm.searchedPerUserRows.map(row => row.user)).toEqual(['fake-user-009', 'fake-user-019', 'fake-user-029']);
+    vm.selectedModel = null;
+    await flushPromises();
+    expect(vm.searchedPerUserRows).toHaveLength(30);
+  });
+
 });

@@ -118,6 +118,10 @@ Aggregate AI credit billing breakdown by model, SKU, cost center, and repository
 1. **When `NUXT_GITHUB_BILLING_TOKEN` is *not* configured** — the tab is shown to every dashboard user, but renders only a configuration-help placeholder (no data is fetched). This is a discoverability aid so operators learn the feature exists.
 2. **When `NUXT_GITHUB_BILLING_TOKEN` *is* configured** — the tab is **admin-only**: visible only to users on the `NUXT_USAGE_ADMINS` allowlist. In PAT-mode deployments (no OAuth provider configured) the allowlist is bypassed and the tab is visible to anyone who can reach the dashboard.
 
+Set `NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL=true` to let authenticated non-admins see whole-month totals and per-model aggregates. The default is `false`. The summary can also use fully covered stored billing data without a live billing token. It never returns per-user rows or identities; individual breakdowns and rankings remain admin-only. This exposes aggregate costs to all authenticated users, so enable it only when appropriate for your organization.
+
+The Billing model selector filters amounts and the per-user table. In stored mode, the database filters models before matching users are collected across the full roster and sorted and paged in the browser. Live mode checks the full user roster and filters returned rows locally; this can take longer and make many Billing API requests. CLI token totals and the top-token chart cover all models.
+
 **Why a separate token?** Billing endpoints have stricter auth than metrics endpoints — they require a **classic PAT** with `manage_billing:enterprise` (for enterprise-owned orgs, SSO-authorized for the enterprise if enforced) or `manage_billing:copilot` (for standalone orgs). Fine-grained PATs and GitHub Apps cannot read billing today. Keeping `NUXT_GITHUB_BILLING_TOKEN` separate from `NUXT_GITHUB_TOKEN` means your metrics calls can keep using a GitHub App / fine-grained PAT while only billing uses the classic PAT.
 
 **Which billing endpoint gets called?**
