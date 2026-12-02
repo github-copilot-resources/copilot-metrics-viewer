@@ -1,6 +1,6 @@
 export const USER_METRICS_PAGE_SIZE = 500;
 const TOTAL_PAGES_HEADER = 'X-User-Metrics-Total-Pages';
-const MAX_PAGES = 200;
+export const USER_METRICS_MAX_PAGES = 200;
 
 type PageFetcher<T> = (query: Record<string, unknown>) => Promise<T[]>;
 
@@ -15,7 +15,7 @@ export async function fetchRemainingUserPages<T>(
   fetchPage: PageFetcher<T>,
 ): Promise<T[]> {
   const parsed = Number.parseInt(firstPageHeaders.get(TOTAL_PAGES_HEADER) ?? '1', 10);
-  const totalPages = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), MAX_PAGES) : 1;
+  const totalPages = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), USER_METRICS_MAX_PAGES) : 1;
   const rest: T[] = [];
   for (let page = 2; page <= totalPages; page++) {
     rest.push(...await fetchPage({ ...baseQuery, page: String(page), pageSize: String(USER_METRICS_PAGE_SIZE) }));
