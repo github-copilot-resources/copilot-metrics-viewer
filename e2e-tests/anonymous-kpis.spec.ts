@@ -126,7 +126,10 @@ test('denied synthetic API responses do not render previous scope totals or rows
     status: 403, json: { statusCode: 403, statusMessage: 'Synthetic access denied' },
   }));
   await page.goto('/orgs/octo-demo-org?mock=true');
-  await expect(page.getByText(/403 Forbidden from GitHub/)).toBeVisible();
+  await expect(async () => {
+    await page.getByRole('tab', { name: 'seat analysis', exact: true }).click();
+    await expect(page.getByText(/403 Forbidden from GitHub/)).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
   await expect(page.getByRole('cell', { name: 'synthetic-self', exact: true })).toHaveCount(0);
   await expect(page.locator('.kpi-value').filter({ hasText: /^901$/ })).toHaveCount(0);
 });
