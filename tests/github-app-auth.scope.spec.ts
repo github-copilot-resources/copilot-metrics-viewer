@@ -119,4 +119,57 @@ describe('getGitHubAppToken — scope-aware identifier resolution', () => {
     const token = await getGitHubAppToken({} as never);
     expect(token).toBe('token-for-2');
   });
+  it('resolves the enterprise installation for team-enterprise scope', async () => {
+    setQuery({ scope: 'team-enterprise', githubEnt: 'test-enterprise' });
+    setConfig({ githubAppId: '12345', githubAppPrivateKey: PRIVATE_KEY, public: { scope: 'organization', githubOrg: 'test-org' } });
+    const { getGitHubAppToken } = await loadFresh();
+    expect(await getGitHubAppToken({} as never)).toBe('token-for-1');
+  });
+
+  it('infers enterprise scope from a lone githubEnt query param', async () => {
+    setQuery({ githubEnt: 'test-enterprise' });
+    setConfig({ githubAppId: '12345', githubAppPrivateKey: PRIVATE_KEY, public: { scope: 'organization', githubOrg: 'test-org' } });
+    const { getGitHubAppToken } = await loadFresh();
+    expect(await getGitHubAppToken({} as never)).toBe('token-for-1');
+  });
+
+  it.each(['scope', 'githubOrg', 'githubEnt'])('rejects repeated %s query params', async (key) => {
+    setQuery({ [key]: ['a', 'b'] });
+    setConfig({ githubAppId: '12345', githubAppPrivateKey: PRIVATE_KEY, public: { scope: 'organization', githubOrg: 'test-org' } });
+    const { getGitHubAppToken } = await loadFresh();
+    await expect(getGitHubAppToken({} as never)).rejects.toThrow(`Invalid ${key}`);
+  });
+
+  it('rejects an org-only installation when enterprise scope is requested without identifier', async () => {
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes('/app/installations?')) return Promise.resolve([INSTALLATIONS[1]]);
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    setConfig({ githubAppId: '12345', githubAppPrivateKey: PRIVATE_KEY, public: { scope: 'enterprise' } });
+    const { getGitHubAppToken } = await loadFresh();
+    await expect(getGitHubAppToken({} as never)).rejects.toThrow('no enterprise installation');
+  });
+
+  it('errors with guidance when several installations exist and no identifier is set', async () => {
+    setConfig({ githubAppId: '12345', githubAppPrivateKey: PRIVATE_KEY, public: { scope: 'organization' } });
+    const { getGitHubAppToken } = await loadFresh();
+    await expect(getGitHubAppToken({} as never)).rejects.toThrow('NUXT_PUBLIC_GITHUB_ENT');
+  });
+
+  it('errors when the app has no installations', async () => {
+    mockFetch.mockImplementation((url: string) => {
+      if (url.includes('/app/installations?')) return Promise.resolve([]);
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    setConfig({ githubAppId: '12345', githubAppPrivateKey: PRIVATE_KEY, public: { scope: 'organization' } });
+    const { getGitHubAppToken } = await loadFresh();
+    await expect(getGitHubAppToken({} as never)).rejects.toThrow('no installations');
+  });
+
+  it('lists the available installations when the requested enterprise is not installed', async () => {
+    setQuery({ scope: 'enterprise', githubEnt: 'other-ent' });
+    setConfig({ githubAppId: '12345', githubAppPrivateKey: PRIVATE_KEY, public: {} });
+    const { getGitHubAppToken } = await loadFresh();
+    await expect(getGitHubAppToken({} as never)).rejects.toThrow(/other-ent.*test-enterprise/);
+  });
 });

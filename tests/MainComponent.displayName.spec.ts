@@ -73,3 +73,20 @@ describe('resolveDisplayName – URL params take priority over mock defaults', (
     expect(result).toBe('Copilot Metrics Viewer | Enterprise : my-real-ent');
   });
 });
+
+describe('resolveDisplayName – title never contradicts the identity shown', () => {
+  test('URL org with enterprise config scope shows an organization title', () => {
+    expect(resolveDisplayName({ urlOrg: 'url-org', urlEnt: '', isMockMode: false, configEnt: 'e', configScope: 'enterprise' }))
+      .toBe('Copilot Metrics Viewer | Organization : url-org');
+  });
+
+  test('organization scope ignores a stray enterprise config', () => {
+    expect(resolveDisplayName({ urlOrg: '', urlEnt: '', isMockMode: false, configOrg: 'o', configEnt: 'e', configScope: 'organization' }))
+      .toBe('Copilot Metrics Viewer | Organization : o');
+  });
+
+  test('adds the team name for enterprise config', () => {
+    expect(resolveDisplayName({ urlOrg: '', urlEnt: '', isMockMode: false, configEnt: 'e', configScope: 'team-enterprise', teamName: 't' }))
+      .toBe('Copilot Metrics Viewer | Enterprise : e | Team : t');
+  });
+});
