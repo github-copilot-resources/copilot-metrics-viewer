@@ -819,8 +819,8 @@ export default defineComponent({
         ...groupedBarOptions.plugins,
         tooltip: {
           callbacks: {
-            label: (ctx: { dataset: { label?: string }; parsed: { y: number } }) =>
-              `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}%`
+            label: (ctx: { dataset: { label?: string }; parsed: { y: number | null } }) =>
+              ctx.parsed.y === null ? '' : `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}%`
           }
         }
       }

@@ -1183,8 +1183,8 @@ export default defineComponent({
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx: { parsed: { x: number } }) =>
-              `${ctx.parsed.x} active day${ctx.parsed.x === 1 ? '' : 's'}`,
+            label: (ctx: { parsed: { x: number | null } }) =>
+              ctx.parsed.x === null ? '' : `${ctx.parsed.x} active day${ctx.parsed.x === 1 ? '' : 's'}`,
           },
         },
       },

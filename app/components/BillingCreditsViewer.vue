@@ -1075,8 +1075,8 @@ export default defineComponent({
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx: { dataset: { label?: string }; parsed: { x: number } }) =>
-              `${ctx.dataset.label}: ${ctx.parsed.x.toLocaleString(undefined, { style: 'currency', currency: 'USD' })}`,
+            label: (ctx: { dataset: { label?: string }; parsed: { x: number | null } }) =>
+              ctx.parsed.x === null ? '' : `${ctx.dataset.label}: ${ctx.parsed.x.toLocaleString(undefined, { style: 'currency', currency: 'USD' })}`,
           },
         },
       },
@@ -1111,8 +1111,8 @@ export default defineComponent({
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx: { parsed: { x: number } }) =>
-              `${ctx.parsed.x.toLocaleString()} tokens`,
+            label: (ctx: { parsed: { x: number | null } }) =>
+              ctx.parsed.x === null ? '' : `${ctx.parsed.x.toLocaleString()} tokens`,
           },
         },
       },
