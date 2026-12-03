@@ -44,6 +44,7 @@ export default defineNuxtConfig({
 
   vuetify: {
     moduleOptions: {
+      prefixComposables: true,
       // check https://nuxt.vuetifyjs.com/guide/server-side-rendering.html
       ssrClientHints: {
         reloadOnFirstRequest: false,

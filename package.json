@@ -72,6 +72,7 @@
     },
     "editorconfig": {
       "minimatch": "^9.0.9"
-    }
+    },
+    "tsx": "^4.23.15"
   }
 }
