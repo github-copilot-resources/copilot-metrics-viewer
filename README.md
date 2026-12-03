@@ -263,6 +263,12 @@ View model usage analytics including model adoption over time, chat model distri
 ### CSV Export Functionality
 Export your metrics data in multiple formats for further analysis or reporting. Options include summary reports, full detailed exports, and direct clipboard copying.
 
+**Table exports (CSV, opens in Excel):** User Metrics, its snapshot history, language/IDE breakdowns, model/feature lists, and raw billing line items offer **Export CSV**. They export the supplied permitted rows across local table pages, retaining search/activity filters and the active sort. User Metrics never enumerates additional server pages or expands a server response cap (including the 500-row cap where enabled); non-admin users can export only their own server-permitted row. Only displayed data columns are exported, not hidden metadata or trend buttons.
+
+The admin-only **Per-user breakdown** in Billing offers **Export all matching users CSV**. It loads billing for every matching user in the permitted Metrics API roster (not just the visible table page), following its server pagination and fetching billing in batches of at most 50 through the existing admin-checked billing endpoint. The export applies the selected sort across those matching rows after loading; the on-screen billing-column sort remains page-local. This explicit action may make many requests (each user-metrics response remains capped at 500); it does not discover users beyond the server-permitted roster or substitute enterprise-wide billing attribution. Failed batches prevent a partial/misleading download; use **Retry per-user billing** before exporting again. Changing scope, period, search, or sort during a download cancels that result.
+
+All table downloads use UTF-8 with a BOM for Excel, CRLF rows, CSV quoting, and the shared seat-export escaping helper. Untrusted text with formula prefixes (`=`, `+`, `-`, `@`, including whitespace/control prefixes), or leading tab/CR, is prefixed with an apostrophe. No `.xlsx` dependency is required. Seat exports retain their separate current-page-only scope (see below).
+
 <p align="center">
   <img width="800" alt="CSV Export Options" src="./images/csv-export-functionality.png">
 </p>
@@ -344,7 +350,11 @@ In **Permitted seat details**, **Export current page (CSV)** downloads only the 
 
 The export uses the already-loaded, permission-filtered page without additional requests or access changes. It does **not** export all seats, other pages, hidden fields, anonymous summary totals, or other dashboard tables. Untrusted text is CSV-escaped; text beginning with `=`, `+`, `-`, or `@` (including whitespace/control prefixes) is prefixed with an apostrophe to prevent spreadsheet formula evaluation. Numeric zero is preserved.
 
-This is a partial export feature, not a resolution of [#448](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/448): other table exports and authoritative filtering of departed enterprise members remain outstanding. Exporting a page does not independently verify current enterprise membership.
+### Removed enterprise members: seat data is not a membership directory
+
+Investigation for [#448](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/448): the live `/api/seats` path maps GitHub's `/copilot/billing/seats` response, deduplicates enterprise users, applies permission/team filters, and paginates it; it does not maintain a separate departed-user list. GitHub [documents these endpoints as seats currently being billed](https://docs.github.com/en/rest/copilot/copilot-user-management#list-all-copilot-seat-assignments-for-an-organization), not an authoritative current enterprise membership directory. Revoking a seat can set `pending_cancellation_date` until the end of the billing cycle. Pending cancellation is therefore not proof of enterprise departure, and filtering those seats would hide legitimate billed seats. The current seat model does not preserve that cancellation date, so no inferred cancellation/membership marker is added.
+
+When historical storage is configured, `/api/seats` prefers the latest stored seat snapshot (even with live authentication). That snapshot can retain departed users until a subsequent successful seat sync replaces it. Check the source/sync freshness and GitHub's returned seats when diagnosing an example. No authoritative membership reconciliation, stale-snapshot policy, or departed-user filtering is implemented here; that part of #448 remains open and needs a concrete reproduction and membership/source semantics before changing totals.
 
 ## Billing table sorting
 

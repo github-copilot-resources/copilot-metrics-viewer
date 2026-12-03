@@ -2,13 +2,57 @@ import type { Metrics } from '@/model/Metrics';
 import type { CopilotMetrics } from '@/model/Copilot_Metrics';
 import type { Seat } from '@/model/Seat';
 
-function seatCSVCell(value: string | number | null | undefined): string {
+function csvCell(value: string | number | null | undefined): string {
   let text = String(value ?? '');
   // Quote escaping alone does not stop spreadsheets from evaluating formulas.
-  if (typeof value === 'string' && /^[\s\p{Cc}\p{Cf}]*[=+\-@]/u.test(text)) {
+  if (typeof value === 'string' && (/^[\s\p{Cc}\p{Cf}]*[=+\-@]/u.test(text) || /^[\t\r]/.test(text))) {
     text = `'${text}`;
   }
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+export interface CSVColumn { title: string; key: string }
+export interface CSVSort { key: string; order?: 'asc' | 'desc' | boolean }
+
+function columnValue(row: unknown, key: string): string | number | null | undefined {
+  const value = key.split('.').reduce<unknown>((current, part) =>
+    current != null && typeof current === 'object'
+      ? (current as Record<string, unknown>)[part] : undefined, row);
+  if (value == null || typeof value === 'string' || typeof value === 'number') return value;
+  if (Array.isArray(value)) return value.join('; ');
+  return typeof value === 'boolean' ? String(value) : '';
+}
+
+/** Export supplied permitted rows only; never discover users or expand server paging. */
+export function convertTableToCSV(
+  headers: readonly CSVColumn[], rows: readonly unknown[], search = '', sorts: readonly CSVSort[] = [],
+  formatRow: (row: unknown) => unknown = row => row,
+): string {
+  const query = search.toLocaleLowerCase();
+  const filtered = rows.filter(row => !query || headers.some(header =>
+    String(columnValue(row, header.key) ?? '').toLocaleLowerCase().includes(query)));
+  filtered.sort((a, b) => {
+    for (const sort of sorts) {
+      if (sort.order === false) continue;
+      const av = String(columnValue(a, sort.key) ?? '').toLocaleLowerCase();
+      const bv = String(columnValue(b, sort.key) ?? '').toLocaleLowerCase();
+      let comparison = 0;
+      if (av !== bv) {
+        if (!av || !bv) comparison = !av ? -1 : 1;
+        else if (!Number.isNaN(Number(av)) && !Number.isNaN(Number(bv))) comparison = Number(av) - Number(bv);
+        else comparison = av.localeCompare(bv, undefined, { sensitivity: 'accent' });
+      }
+      if (comparison) return sort.order === 'desc' ? -comparison : comparison;
+    }
+    return 0;
+  });
+  if (!filtered.length) return '';
+  return [headers.map(header => csvCell(header.title)).join(','),
+    ...filtered.map(row => {
+      const formatted = formatRow(row);
+      return headers.map(header => csvCell(columnValue(formatted, header.key))).join(',');
+    }),
+  ].join('\r\n');
 }
 
 /** Serialize only the supplied, displayed seat page; never fetch or expand it. */
@@ -27,7 +71,7 @@ export function convertSeatPageToCSV(seats: readonly Seat[], firstRow = 1): stri
     [seat.created_at, seat.plan_type].filter(value => value != null && value !== '').join(' '),
     seat.last_activity_at,
     seat.last_activity_editor,
-  ].map(seatCSVCell).join(','));
+  ].map(csvCell).join(','));
   return [headers.join(','), ...rows].join('\r\n');
 }
 
@@ -298,7 +342,7 @@ export function convertCopilotMetricsToCSV(metrics: CopilotMetrics[]): string {
  * @param filename - Name of the file to download
  */
 export function downloadCSV(csvContent: string, filename: string): void {
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\ufeff', csvContent], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
   
   if (link.download !== undefined) {

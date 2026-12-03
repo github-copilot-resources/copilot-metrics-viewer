@@ -1,10 +1,57 @@
 import { describe, it, expect, vi } from 'vitest';
-import { convertMetricsToCSV, convertCopilotMetricsToCSV, convertSeatPageToCSV, downloadCSV } from '@/utils/csvExport';
+import { convertMetricsToCSV, convertCopilotMetricsToCSV, convertSeatPageToCSV, convertTableToCSV, downloadCSV } from '@/utils/csvExport';
 import type { Seat } from '@/model/Seat';
 import { Metrics, BreakdownData } from '@/model/Metrics';
 import { CopilotMetrics, CopilotIdeCodeCompletions, CopilotIdeCodeCompletionsEditor, CopilotIdeCodeCompletionsEditorModel, CopilotIdeCodeCompletionsEditorModelLanguage } from '@/model/Copilot_Metrics';
 
 describe('CSV Export Utils', () => {
+  describe('permitted table rows', () => {
+    const headers = [{ title: 'User', key: 'login' }, { title: 'Credits', key: 'credits' }];
+    it('exports only declared columns and supplied rows, respecting search and sort without mutating input', () => {
+      const rows = [
+        { login: 'other', credits: 99, secret: 'never' },
+        { login: 'viewer-b', credits: 2, secret: 'never' },
+        { login: 'viewer-a', credits: 1, secret: 'never' },
+      ];
+      expect(convertTableToCSV(headers, rows, 'VIEWER', [{ key: 'credits', order: 'asc' }])).toBe(
+        'User,Credits\r\nviewer-a,1\r\nviewer-b,2',
+      );
+      expect(convertTableToCSV(headers, [rows[1]!])).toBe('User,Credits\r\nviewer-b,2');
+      expect(rows[0]!.login).toBe('other');
+      expect(convertTableToCSV(headers, [], '')).toBe('');
+    });
+    it.each(['=1', '+1', '-1', '@SUM(1)', '\tplain', '\rplain', ' \t=1'])(
+      'neutralizes dangerous prefix %j and quotes headers and values', value => {
+        const csv = convertTableToCSV([{ title: 'User,"name"', key: 'login' }], [{ login: value }]);
+        const safe = `'${value}`;
+        expect(csv).toBe('"User,""name"""\r\n' + (/[",\r\n]/.test(safe) ? `"${safe}"` : safe));
+      },
+    );
+    it('matches table text/numeric/empty sorting and applies display formatting only after filtering', () => {
+      const rows = [{ login: 'user-2' }, { login: 'user-10' }, { login: '' }];
+      expect(convertTableToCSV(headers, rows, '', [{ key: 'login', order: 'asc' }])).toBe(
+        'User,Credits\r\n,\r\nuser-10,\r\nuser-2,',
+      );
+      expect(convertTableToCSV(headers, [{ login: '10' }, { login: '2' }], '', [{ key: 'login' }])).toBe(
+        'User,Credits\r\n2,\r\n10,',
+      );
+      expect(convertTableToCSV(headers, [{ login: 'viewer' }], ' viewer')).toBe('');
+      expect(convertTableToCSV(headers, [{ login: 'viewer' }], 'display', [], () => ({ login: 'display' }))).toBe('');
+    });
+
+    it('adds a UTF-8 BOM to the downloaded file for Excel', async () => {
+      const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:synthetic');
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      try {
+        downloadCSV('User\r\ncafé', 'users.csv');
+        const blob = create.mock.calls[0]![0] as Blob;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      } finally { vi.restoreAllMocks(); }
+    });
+  });
+
   describe('permitted seat page', () => {
     const seat = (overrides: Partial<Seat> = {}): Seat => ({
       login: 'synthetic-user', id: 0, team: 'synthetic-team',

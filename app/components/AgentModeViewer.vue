@@ -145,7 +145,9 @@
                   <v-card variant="elevated" elevation="2">
                     <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">Model Usage by Feature</v-card-title>
                     <v-card-text class="pa-0">
-                      <v-data-table :headers="modelFeatureHeaders" :items="stats.modelFeatureTable" :sort-by="[{ key: 'locAdded', order: 'desc' }]" />
+                      <v-data-table :headers="modelFeatureHeaders" :items="stats.modelFeatureTable" :sort-by="[{ key: 'locAdded', order: 'desc' }]">
+                        <template #top="{ sortBy }"><CsvExportButton :headers="modelFeatureHeaders" :items="stats.modelFeatureTable" :sort-by="sortBy" filename="stats-modelFeatureTable.csv" /></template>
+                      </v-data-table>
                     </v-card-text>
                   </v-card>
                 </v-col>
@@ -181,7 +183,9 @@
                   <v-card variant="elevated" elevation="2">
                     <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">Feature Summary</v-card-title>
                     <v-card-text class="pa-0">
-                      <v-data-table :headers="featureSummaryHeaders" :items="stats.featureSummary" :sort-by="[{ key: 'codeGenerations', order: 'desc' }]" density="compact" />
+                      <v-data-table :headers="featureSummaryHeaders" :items="stats.featureSummary" :sort-by="[{ key: 'codeGenerations', order: 'desc' }]" density="compact">
+                        <template #top="{ sortBy }"><CsvExportButton :headers="featureSummaryHeaders" :items="stats.featureSummary" :sort-by="sortBy" filename="stats-featureSummary.csv" /></template>
+                      </v-data-table>
                     </v-card-text>
                   </v-card>
                 </v-col>
@@ -193,7 +197,9 @@
                   <v-card variant="elevated" elevation="2">
                     <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">Model Summary</v-card-title>
                     <v-card-text class="pa-0">
-                      <v-data-table :headers="modelSummaryHeaders" :items="stats.modelSummary" :sort-by="[{ key: 'locAdded', order: 'desc' }]" density="compact" />
+                      <v-data-table :headers="modelSummaryHeaders" :items="stats.modelSummary" :sort-by="[{ key: 'locAdded', order: 'desc' }]" density="compact">
+                        <template #top="{ sortBy }"><CsvExportButton :headers="modelSummaryHeaders" :items="stats.modelSummary" :sort-by="sortBy" filename="stats-modelSummary.csv" /></template>
+                      </v-data-table>
                     </v-card-text>
                   </v-card>
                 </v-col>
@@ -212,7 +218,9 @@
                             IDE Code Completions Models ({{ stats.ideCodeCompletionModels.length }})
                           </v-expansion-panel-title>
                           <v-expansion-panel-text>
-                            <v-data-table :headers="codeCompletionHeaders" :items="stats.ideCodeCompletionModels" />
+                            <v-data-table :headers="codeCompletionHeaders" :items="stats.ideCodeCompletionModels">
+                              <template #top="{ sortBy }"><CsvExportButton :headers="codeCompletionHeaders" :items="stats.ideCodeCompletionModels" :sort-by="sortBy" filename="stats-ideCodeCompletionModels.csv" /></template>
+                            </v-data-table>
                           </v-expansion-panel-text>
                         </v-expansion-panel>
                         <v-expansion-panel v-if="stats.ideChatModels.length > 0">
@@ -221,7 +229,9 @@
                             IDE Chat Models ({{ stats.ideChatModels.length }})
                           </v-expansion-panel-title>
                           <v-expansion-panel-text>
-                            <v-data-table :headers="ideChatHeaders" :items="stats.ideChatModels" />
+                            <v-data-table :headers="ideChatHeaders" :items="stats.ideChatModels">
+                              <template #top="{ sortBy }"><CsvExportButton :headers="ideChatHeaders" :items="stats.ideChatModels" :sort-by="sortBy" filename="stats-ideChatModels.csv" /></template>
+                            </v-data-table>
                           </v-expansion-panel-text>
                         </v-expansion-panel>
                         <v-expansion-panel v-if="stats.dotcomChatModels.length > 0">
@@ -230,7 +240,9 @@
                             GitHub.com Chat Models ({{ stats.dotcomChatModels.length }})
                           </v-expansion-panel-title>
                           <v-expansion-panel-text>
-                            <v-data-table :headers="dotcomChatHeaders" :items="stats.dotcomChatModels" />
+                            <v-data-table :headers="dotcomChatHeaders" :items="stats.dotcomChatModels">
+                              <template #top="{ sortBy }"><CsvExportButton :headers="dotcomChatHeaders" :items="stats.dotcomChatModels" :sort-by="sortBy" filename="stats-dotcomChatModels.csv" /></template>
+                            </v-data-table>
                           </v-expansion-panel-text>
                         </v-expansion-panel>
                         <v-expansion-panel v-if="stats.dotcomPRModels.length > 0">
@@ -239,7 +251,9 @@
                             GitHub.com PR Summary Models ({{ stats.dotcomPRModels.length }})
                           </v-expansion-panel-title>
                           <v-expansion-panel-text>
-                            <v-data-table :headers="dotcomPRHeaders" :items="stats.dotcomPRModels" />
+                            <v-data-table :headers="dotcomPRHeaders" :items="stats.dotcomPRModels">
+                              <template #top="{ sortBy }"><CsvExportButton :headers="dotcomPRHeaders" :items="stats.dotcomPRModels" :sort-by="sortBy" filename="stats-dotcomPRModels.csv" /></template>
+                            </v-data-table>
                           </v-expansion-panel-text>
                         </v-expansion-panel>
                       </v-expansion-panels>
@@ -320,6 +334,7 @@
 </template>
 
 <script lang="ts">
+import CsvExportButton from './CsvExportButton.vue';
 import { defineComponent, ref, watch, computed, type PropType, shallowRef } from 'vue';
 import type { CopilotMetrics } from '@/model/Copilot_Metrics';
 import type { ReportDayTotals } from '#server/services/github-copilot-usage-api';
@@ -419,7 +434,7 @@ interface DateRange {
 
 export default defineComponent({
     name: 'AgentModeViewer',
-    components: { LineChart, BarChart, Doughnut },
+    components: { CsvExportButton, LineChart, BarChart, Doughnut },
     props: {
         dateRange: { type: Object as PropType<DateRange>, required: true },
         originalMetrics: { type: Array as PropType<CopilotMetrics[]>, required: true },
