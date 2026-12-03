@@ -1,5 +1,5 @@
 /**
- * AI Tool Definitions for GitHub Models API tool-calling
+ * AI Tool Definitions for OpenAI-compatible tool-calling
  *
  * Each tool mirrors a dashboard tab / data exploration capability.
  * Schemas follow the OpenAI function-calling format.

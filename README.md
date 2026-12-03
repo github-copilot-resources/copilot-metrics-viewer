@@ -492,6 +492,17 @@ Requirements:
 NUXT_GITHUB_BILLING_TOKEN=ghp_classic_pat_with_manage_billing_enterprise
 ````
 
+#### AI Chat (OpenAI-compatible endpoint)
+
+Optional. Enable the chat assistant with `NUXT_PUBLIC_ENABLE_AI_CHAT=true`. It calls any OpenAI-compatible `/chat/completions` endpoint (OpenAI, Azure OpenAI `/openai/v1`, Ollama, LiteLLM, OpenRouter, ...) with an API key. The GitHub Models API is retired and no longer used; `NUXT_AI_TOKEN` and the per-user "personal token" option were removed.
+
+| Variable | Default | Description |
+|---|---|---|
+| `NUXT_AI_API_KEY` | _(none)_ | API key, sent as `Authorization: Bearer`. Server-only. Chat returns a setup message until it is set. |
+| `NUXT_AI_BASE_URL` | `https://api.openai.com/v1` | Base URL; `/chat/completions` is appended. Server config only, never taken from requests. |
+| `NUXT_AI_MODEL` | `gpt-4o` | Model or deployment name. |
+| `NUXT_AI_MAX_TOOL_ROUNDS` | `5` | Max tool-calling iterations per question. |
+
 #### NUXT_BILLING_ENTERPRISE
 
 Optional. **Set only when your organization's billing is consolidated under a GitHub enterprise.** When set, it forces billing calls to `/enterprises/{slug}/settings/billing/ai_credit/usage` regardless of the dashboard's scope.
