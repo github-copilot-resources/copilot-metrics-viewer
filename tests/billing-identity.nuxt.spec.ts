@@ -34,7 +34,7 @@ describe('billing cache scope isolation', () => {
     }));
     stubLiveBilling(fetch);
     wrapper = await mountSuspended(BillingCreditsViewer, {
-      props: { dateRangeDescription: 'June 1–15, 2026' },
+      props: { dateRangeDescription: 'June 1–15, 2026 ' },
       global: { stubs: { VMain: { template: '<main><slot /></main>' }, VDataTable: true, VDataTableServer: true, Bar: true } },
     });
     const vm = wrapper.vm as unknown as {
@@ -55,6 +55,7 @@ describe('billing cache scope isolation', () => {
     expect(note.text()).toContain('Billing sorting is disabled.');
     expect(note.text()).toContain('Import billing data in the');
     expect(wrapper.text()).toContain('Usage: June 1–15, 2026.');
+    expect(wrapper.get('[data-testid="billing-usage-window"]').classes()).toContain('text-error');
     expect(wrapper.text()).not.toContain('Mixed sources:');
     expect(wrapper.text()).not.toContain('User and Tokens sorts use the full Metrics API user list');
     await note.get('[data-testid="billing-import-action"]').trigger('click');

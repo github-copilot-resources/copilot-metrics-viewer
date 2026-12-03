@@ -395,7 +395,10 @@
               </span>
             </v-card-title>
             <v-card-subtitle class="text-caption text-medium-emphasis pb-2 text-wrap">
-              Usage: {{ dateRangeDescription || (storedAvailable ? 'latest 28 stored days' : 'last 28 days') }}.
+              <span class="text-error opacity-100 font-weight-medium" data-testid="billing-usage-window">
+                Usage: {{ (dateRangeDescription || (storedAvailable ? 'latest 28 stored days' : 'last 28 days')).trim() }}.
+                Tokens use this window, not the billing month.
+              </span>
               Billing: {{ storedAvailable ? storedPeriodLabel || rangeLabel : monthView ? selectedMonth : rangeLabel }}.
               <template v-if="storedAvailable">
                 Last imported: {{ storedImportLabel }}. Imported data may be incomplete or out of date.
