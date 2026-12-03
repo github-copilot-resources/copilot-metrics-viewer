@@ -395,7 +395,7 @@
               </span>
             </v-card-title>
             <v-card-subtitle class="text-caption text-medium-emphasis pb-2 text-wrap">
-              <span class="text-error font-weight-medium" data-testid="billing-usage-window">
+              <span class="text-error opacity-100 font-weight-medium" data-testid="billing-usage-window">
                 Usage: {{ dateRangeDescription || (storedAvailable ? 'latest 28 stored days' : 'last 28 days') }}.
                 Tokens use this window, not the billing month.
               </span>
