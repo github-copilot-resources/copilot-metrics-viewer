@@ -47,7 +47,7 @@
     "pg-mem": "^3.0.14",
     "playwright-core": "1.65.0",
     "sass-embedded": "^1.80.3",
-    "typescript": "^5.6.3",
+    "typescript": "^7.0.2",
     "vitest": "^4.1.12",
     "vue-tsc": "^2.1.6",
     "vuetify-nuxt-module": "^0.19.5"
