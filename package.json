@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@azure/msal-browser": "^5.31.0",
-    "@nuxt/eslint": "^0.7.4",
+    "@nuxt/eslint": "^1.17.0",
     "chart.js": "^4.4.7",
     "consola": "^3.4.2",
     "date-holidays": "^3.24.4",
