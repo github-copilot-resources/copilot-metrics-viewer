@@ -902,10 +902,11 @@ export default defineNuxtComponent({
         dataRange.value = null;
       }
     };
-    if (!signInRequired.value) {
-      // Fire & forget — DateRangeSelector handles the late-arriving bounds via watch.
-      fetchDataRange();
-    }
+    // Client-only: fetching during setup lets SSR render the bounds while hydration doesn't have them yet.
+    // Fire & forget — DateRangeSelector handles the late-arriving bounds via watch.
+    onMounted(() => {
+      if (!signInRequired.value) fetchDataRange();
+    });
 
     const aiQueryParams = computed(() => {
       const options = Options.fromRoute(route.value, dateRange.value.since, dateRange.value.until);
