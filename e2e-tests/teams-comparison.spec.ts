@@ -68,6 +68,8 @@ test.describe('Teams Comparison tests', () => {
     });
 
     test('teams comparison functionality with team selection', tag, async () => {
+        // Long multi-step scenario; the default 30s is too tight for WebKit on CI runners.
+        test.slow();
         // Click on teams tab
         await dashboard.gotoTeamsTab();
 
@@ -126,10 +128,8 @@ test.describe('Teams Comparison tests', () => {
             await expect(panel.getByText('Merged per person', { exact: true })).toBeVisible();
             const canvas = panel.locator('canvas');
             await expect(canvas).toBeVisible();
-            await dashboard.page.waitForTimeout(500);
-            const height = await canvas.evaluate(element => element.getBoundingClientRect().height);
-            expect(height).toBeGreaterThan(100);
-            expect(height).toBeLessThanOrEqual(260);
+            await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThan(100);
+            await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThanOrEqual(260);
         }
         const tiles = dashboard.page.getByTestId('team-pr-merged-card');
         await expect(tiles).toHaveCount(2);
@@ -143,9 +143,8 @@ test.describe('Teams Comparison tests', () => {
         await expect(leaderboard.locator('thead')).toContainText('PRs Merged');
         await expect(leaderboard.locator('tbody')).not.toContainText('Not loaded');
         await dashboard.page.setViewportSize({ width: 420, height: 800 });
-        await dashboard.page.waitForTimeout(500);
         for (const canvas of await teamPrPanels.locator('canvas').all()) {
-            expect(await canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThanOrEqual(260);
+            await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThanOrEqual(260);
         }
         await dashboard.page.setViewportSize({ width: 1280, height: 720 });
     });
