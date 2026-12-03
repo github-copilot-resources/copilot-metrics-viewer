@@ -50,6 +50,11 @@ describe('BillingCreditsViewer Top token users empty state', () => {
     expect(wrapper.text()).not.toContain('load the User Metrics tab');
   });
 
+  test('shows the usage window in the error colour', async () => {
+    const card = await renderUsers([{ login: 'monalisa' }]);
+    expect(card.get('[data-testid="billing-token-window"]').classes()).toContain('text-error');
+  });
+
   test('renders reported CLI tokens without empty guidance or a User Metrics tab visit', async () => {
     const card = await renderUsers([
       { login: 'monalisa', totals_by_cli: { token_usage: { prompt_tokens_sum: 120, output_tokens_sum: 30 } } },
