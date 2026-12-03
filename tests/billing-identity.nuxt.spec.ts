@@ -34,7 +34,7 @@ describe('billing cache scope isolation', () => {
     }));
     stubLiveBilling(fetch);
     wrapper = await mountSuspended(BillingCreditsViewer, {
-      props: { dateRangeDescription: 'June 1–15, 2026' },
+      props: { dateRangeDescription: 'June 1–15, 2026 ' },
       global: { stubs: { VMain: { template: '<main><slot /></main>' }, VDataTable: true, VDataTableServer: true, Bar: true } },
     });
     const vm = wrapper.vm as unknown as {
