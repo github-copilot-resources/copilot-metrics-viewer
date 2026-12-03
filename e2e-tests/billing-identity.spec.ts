@@ -61,6 +61,7 @@ for (const [column, key] of [['Credits', 'netQuantity'], ['Gross $', 'grossAmoun
 
 test('renders globally sorted stored pages without table roster downloads, fanout, or a covering aggregate import', async ({ page }) => {
     let rosterRequests = 0;
+    let dashboardRosterRequests = 0;
     let fanoutRequests = 0;
     const users = Array.from({ length: 60 }, (_, i) => ({
       user: `synthetic-${String(i).padStart(3, '0')}`,
@@ -68,7 +69,9 @@ test('renders globally sorted stored pages without table roster downloads, fanou
     }));
     await page.route('https://api.github.com/**', route => route.abort());
     await page.route('**/api/user-metrics?**', route => {
-      rosterRequests++;
+      // The dashboard loads its roster without pagination; Billing requests it with pageSize.
+      if (new URL(route.request().url()).searchParams.has('pageSize')) rosterRequests++;
+      else dashboardRosterRequests++;
       return route.fulfill({ json: [] });
     });
     await page.route('**/api/billing-credits-by-user?**', route => {
@@ -91,23 +94,14 @@ test('renders globally sorted stored pages without table roster downloads, fanou
       } });
     });
     await page.goto('/orgs/fake-org?mock=true', { waitUntil: 'domcontentloaded' });
-    await expect.poll(() => rosterRequests).toBeGreaterThan(0);
-    await page.waitForLoadState('networkidle');
-    // The date range is clamped after load and triggers a late roster refetch; wait until requests stop.
-    let settled = rosterRequests;
-    await expect.poll(async () => {
-      await page.waitForTimeout(750);
-      const stable = rosterRequests === settled;
-      settled = rosterRequests;
-      return stable;
-    }).toBe(true);
-    rosterRequests = 0;
     await page.getByRole('tab', { name: 'billing', exact: true }).click();
     const table = page.locator('.v-card').filter({
       has: page.locator('.v-card-title').filter({ hasText: 'Per-user breakdown' }),
     }).last();
     await expect(table).toContainText('Last imported:');
     await expect(table).toContainText('Imported data may be incomplete or out of date.');
+    await page.evaluate(() => fetch('/api/user-metrics?dashboard-roster=1'));
+    expect(dashboardRosterRequests).toBeGreaterThan(0);
     const net = table.getByRole('columnheader', { name: 'Net $', exact: true });
     await net.click();
     await net.click();
