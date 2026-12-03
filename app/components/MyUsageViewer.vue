@@ -620,8 +620,8 @@ export default defineComponent({
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx: { parsed: { y: number } }) =>
-              ctx.parsed.y.toLocaleString(undefined, { style: 'currency', currency: 'USD' }),
+            label: (ctx: { parsed: { y: number | null } }) =>
+              ctx.parsed.y === null ? '' : ctx.parsed.y.toLocaleString(undefined, { style: 'currency', currency: 'USD' }),
           },
         },
       },
@@ -684,8 +684,8 @@ export default defineComponent({
         legend: { display: true, position: 'top' as const },
         tooltip: {
           callbacks: {
-            label: (ctx: { dataset: { label?: string }; parsed: { y: number } }) =>
-              `${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`,
+            label: (ctx: { dataset: { label?: string }; parsed: { y: number | null } }) =>
+              ctx.parsed.y === null ? '' : `${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`,
           },
         },
       },
@@ -727,8 +727,8 @@ export default defineComponent({
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx: { parsed: { y: number } }) =>
-              `${ctx.parsed.y.toLocaleString(undefined, { maximumFractionDigits: 2 })} credits`,
+            label: (ctx: { parsed: { y: number | null } }) =>
+              ctx.parsed.y === null ? '' : `${ctx.parsed.y.toLocaleString(undefined, { maximumFractionDigits: 2 })} credits`,
           },
         },
       },

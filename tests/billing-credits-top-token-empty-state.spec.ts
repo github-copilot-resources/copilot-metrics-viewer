@@ -65,4 +65,14 @@ describe('BillingCreditsViewer Top token users empty state', () => {
       datasets: [{ data: [150] }],
     });
   });
+
+  test('omits chart tooltip labels for missing values', async () => {
+    await renderUsers([{ login: 'monalisa' }]);
+    const vm = wrapper.vm as unknown as {
+      topSpendersChartOptions: { plugins: { tooltip: { callbacks: { label: (ctx: { dataset: { label: string }; parsed: { x: null } }) => string } } } };
+      topTokensChartOptions: { plugins: { tooltip: { callbacks: { label: (ctx: { parsed: { x: null } }) => string } } } };
+    };
+    expect(vm.topSpendersChartOptions.plugins.tooltip.callbacks.label({ dataset: { label: 'Cost' }, parsed: { x: null } })).toBe('');
+    expect(vm.topTokensChartOptions.plugins.tooltip.callbacks.label({ parsed: { x: null } })).toBe('');
+  });
 });
