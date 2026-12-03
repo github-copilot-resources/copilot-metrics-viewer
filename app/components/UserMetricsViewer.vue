@@ -1008,23 +1008,25 @@ export default defineComponent({
     }
 
     const tableHeaders = computed(() => {
-      const cols: { title: string; key: string; sortable?: boolean }[] = [
+      // Derived columns have no matching field on the row, so Vuetify needs a value accessor to sort them.
+      type Col = { title: string; key: string; sortable?: boolean; value?: (item: UserTotals) => unknown };
+      const cols: Col[] = [
         { title: 'User',           key: 'login',                            sortable: true  },
         { title: 'Active Days',    key: 'total_active_days',                sortable: true  },
         { title: 'Interactions',   key: 'user_initiated_interaction_count', sortable: true  },
         { title: 'Completions',    key: 'code_generation_activity_count',   sortable: true  },
         { title: 'Accepted',       key: 'code_acceptance_activity_count',   sortable: true  },
-        { title: 'Accept Rate',    key: 'acceptance_rate',                  sortable: false },
+        { title: 'Accept Rate',    key: 'acceptance_rate',                  sortable: true, value: u => Number(getAcceptanceRate(u)) },
         { title: 'Copilot LOC',  key: 'loc_added_sum',                    sortable: true  },
       ];
       cols.push(
-        { title: 'Top IDE',        key: 'top_ide',                          sortable: false },
-        { title: 'Top Language',   key: 'top_language',                     sortable: false },
-        { title: 'Chat',           key: 'uses_chat',                        sortable: true  },
-        { title: 'Agent',          key: 'uses_agent',                       sortable: true  },
-        { title: 'Agent LOC',      key: 'agent_loc',                        sortable: true  },
-        { title: 'AI Credits',     key: 'ai_credits_used',                  sortable: true  },
-        { title: 'Phase',          key: 'ai_adoption_phase',                sortable: true  },
+        { title: 'Top IDE',        key: 'top_ide',                          sortable: true, value: u => getTopIde(u) },
+        { title: 'Top Language',   key: 'top_language',                     sortable: true, value: u => getTopLanguage(u) },
+        { title: 'Chat',           key: 'uses_chat',                        sortable: true, value: u => getChatInteractions(u) },
+        { title: 'Agent',          key: 'uses_agent',                       sortable: true, value: u => getAgentActivity(u) },
+        { title: 'Agent LOC',      key: 'agent_loc',                        sortable: true, value: u => getAgentLoc(u) },
+        { title: 'AI Credits',     key: 'ai_credits_used',                  sortable: true, value: u => u.ai_credits_used ?? -1 },
+        { title: 'Phase',          key: 'ai_adoption_phase',                sortable: true, value: u => u.ai_adoption_phase?.phase_number ?? -1 },
       );
       if (showTrendButtons.value) {
         cols.push({ title: 'Trend', key: 'trend', sortable: false });
