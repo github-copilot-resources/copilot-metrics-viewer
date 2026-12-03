@@ -71,8 +71,11 @@
       "esbuild": "^0.28.2"
     },
     "editorconfig": {
-      "minimatch": "^9.0.9"
+      "minimatch": "^11.0.10"
     },
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "archiver": {
+      "readdir-glob": "^4.0.0"
+    }
   }
 }
