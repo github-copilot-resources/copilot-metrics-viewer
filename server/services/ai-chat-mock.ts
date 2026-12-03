@@ -3,7 +3,7 @@
  *
  * Generates canned LLM-like responses when running in mock mode
  * (NUXT_PUBLIC_IS_DATA_MOCKED=true). This allows E2E and development
- * testing of the AI chat UI without calling the GitHub Models API.
+ * testing of the AI chat UI without calling an AI endpoint.
  *
  * The mock simulates tool-calling behavior by actually executing tools
  * against the provided dashboard data and formatting a response.

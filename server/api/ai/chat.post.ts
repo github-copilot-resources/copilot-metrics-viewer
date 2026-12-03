@@ -1,12 +1,13 @@
 /**
  * AI Chat Endpoint — POST /api/ai/chat
  *
- * Orchestrates the tool-calling loop between the client, GitHub Models API,
- * and the local tool executor. Returns a streaming or non-streaming LLM response.
+ * Orchestrates the tool-calling loop between the client, an OpenAI-compatible
+ * chat completions endpoint (NUXT_AI_BASE_URL + NUXT_AI_API_KEY), and the
+ * local tool executor. Returns a streaming or non-streaming LLM response.
  *
  * Flow:
  *   1. Client sends { question, conversationHistory?, currentTab?, queryParams?, dashboardData? }
- *   2. We build messages + tool definitions and call GitHub Models API
+ *   2. We build messages + tool definitions and call the chat completions API
  *   3. If the LLM responds with tool_calls, we execute them and loop
  *   4. When the LLM returns a text response, we stream it back
  */
@@ -15,6 +16,7 @@ import { aiTools, buildSystemPrompt } from '../../services/ai-tools';
 import { executeTool, type ToolCallRequest } from '../../services/ai-tool-executor';
 import { isMockMode } from '../../services/github-copilot-usage-api-mock';
 import { generateMockChatResponse } from '../../services/ai-chat-mock';
+import { AiUpstreamError, callChatCompletions } from '../../services/ai-llm-client';
 import { createLogger } from '../../utils/logger'
 
 const logger = createLogger('ai-chat')
@@ -56,7 +58,6 @@ interface ChatRequest {
   conversationHistory?: ChatMessage[];
   currentTab?: string;
   queryParams?: Record<string, string>;
-  userToken?: string;
   dashboardData?: {
     metrics?: unknown[];
     seats?: unknown[];
@@ -66,7 +67,7 @@ interface ChatRequest {
   };
 }
 
-const GITHUB_MODELS_URL = 'https://models.github.ai/inference/chat/completions';
+const DEFAULT_AI_BASE_URL = 'https://api.openai.com/v1';
 const MAX_TOOL_ROUNDS = 5;
 
 export default defineEventHandler(async (event) => {
@@ -88,7 +89,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // Mock mode: return canned responses without calling GitHub Models API
+  // Mock mode: return canned responses without calling the AI endpoint
   if (isMockMode()) {
     const mockCachedData = {
       metrics: body.dashboardData?.metrics as any,
@@ -101,17 +102,16 @@ export default defineEventHandler(async (event) => {
     return generateMockChatResponse(body.question, body.currentTab, mockCachedData);
   }
 
-  // Priority: dedicated AI token > user-provided token > general GitHub token
-  const aiToken = (config as Record<string, unknown>).aiToken as string;
-  const userToken = body.userToken?.trim();
-  const githubToken = aiToken || userToken || config.githubToken;
-  if (!githubToken) {
+  // The endpoint and key come from server config only, never from the request.
+  const aiApiKey = String((config as Record<string, unknown>).aiApiKey || '').trim();
+  const aiBaseUrl = String((config as Record<string, unknown>).aiBaseUrl || DEFAULT_AI_BASE_URL);
+  if (!aiApiKey) {
     throw createError({
       statusCode: 401,
       statusMessage: 'missing_token',
       data: {
         code: 'missing_token',
-        message: 'No AI token configured. An administrator can set NUXT_AI_TOKEN in the server environment, or you can provide a personal GitHub token with models:read scope.',
+        message: 'No AI API key configured. An administrator can set NUXT_AI_API_KEY (and optionally NUXT_AI_BASE_URL and NUXT_AI_MODEL) in the server environment.',
       },
     });
   }
@@ -166,37 +166,43 @@ export default defineEventHandler(async (event) => {
     round++;
 
     try {
-      lastResponse = await callGitHubModels(githubToken, model, messages, aiTools);
+      lastResponse = await callChatCompletions<ChatCompletionResponse>(aiBaseUrl, aiApiKey, model, messages, aiTools);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      logger.error(`GitHub Models API error (round ${round}):`, { requestId: event.context.requestId }, error);
+      const status = error instanceof AiUpstreamError ? error.status : 0;
+      logger.error(`AI endpoint error (round ${round}, status ${status || 'n/a'}):`, { requestId: event.context.requestId });
 
-      if (message.includes('401') || message.includes('403') || message.includes('no_access')) {
+      if (status === 401 || status === 403) {
         throw createError({
           statusCode: 401,
           statusMessage: 'invalid_token',
           data: {
             code: 'invalid_token',
-            message: 'GitHub Models API rejected the token. Ensure your token is a personal (not org-scoped) fine-grained PAT with the "models:read" permission.',
+            message: 'The AI endpoint rejected the API key. Check NUXT_AI_API_KEY and NUXT_AI_BASE_URL.',
           },
         });
       }
-      if (message.includes('429')) {
+      if (status === 404) {
+        throw createError({
+          statusCode: 502,
+          statusMessage: 'The AI endpoint returned 404. Check NUXT_AI_BASE_URL and that NUXT_AI_MODEL exists on it.',
+        });
+      }
+      if (status === 429) {
         throw createError({
           statusCode: 429,
-          statusMessage: 'GitHub Models API rate limit exceeded. Please try again later.',
+          statusMessage: 'AI endpoint rate limit exceeded. Please try again later.',
         });
       }
 
       throw createError({
         statusCode: 502,
-        statusMessage: `GitHub Models API error: ${message}`,
+        statusMessage: status ? `AI endpoint error (HTTP ${status}).` : 'Could not reach the AI endpoint.',
       });
     }
 
     const choice = lastResponse.choices?.[0];
     if (!choice) {
-      throw createError({ statusCode: 502, statusMessage: 'No response from GitHub Models API.' });
+      throw createError({ statusCode: 502, statusMessage: 'No response from the AI endpoint.' });
     }
 
     // If the LLM wants to call tools, execute them
@@ -255,36 +261,3 @@ export default defineEventHandler(async (event) => {
     usage: lastResponse?.usage,
   };
 });
-
-/**
- * Call the GitHub Models API (OpenAI-compatible chat completions).
- */
-async function callGitHubModels(
-  token: string,
-  model: string,
-  messages: ChatMessage[],
-  tools: typeof aiTools,
-): Promise<ChatCompletionResponse> {
-  const response = await fetch(GITHUB_MODELS_URL, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      tools,
-      tool_choice: 'auto',
-      temperature: 0.3,
-      max_tokens: 2000,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => 'Unknown error');
-    throw new Error(`${response.status} ${response.statusText}: ${errorText}`);
-  }
-
-  return response.json() as Promise<ChatCompletionResponse>;
-}
