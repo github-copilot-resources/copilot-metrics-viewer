@@ -82,8 +82,9 @@ export default defineNuxtConfig({
     githubBillingToken: '',     // NUXT_GITHUB_BILLING_TOKEN — dedicated classic PAT for billing endpoints (manage_billing:enterprise + SSO-authorized). Absent → Billing tab is hidden.
     billingEnterprise: '',      // NUXT_BILLING_ENTERPRISE — enterprise slug to query for billing (overrides dashboard scope; needed when an org's billing is consolidated at an enterprise).
     githubApiBaseUrl: '',       // NUXT_GITHUB_API_BASE_URL — override for GHE.com (e.g. https://api.SUBDOMAIN.ghe.com)
-    aiToken: '',  // Dedicated token for GitHub Models API (NUXT_AI_TOKEN). Falls back to githubToken.
-    aiModel: 'gpt-4o',  // Model for AI chat (NUXT_AI_MODEL)
+    aiBaseUrl: 'https://api.openai.com/v1',  // NUXT_AI_BASE_URL — any OpenAI-compatible endpoint (OpenAI, Azure OpenAI /openai/v1, Ollama, LiteLLM, OpenRouter...)
+    aiApiKey: '',  // NUXT_AI_API_KEY — API key sent as a Bearer token. Server-only.
+    aiModel: 'gpt-4o',  // Model or deployment name for AI chat (NUXT_AI_MODEL)
     aiMaxToolRounds: '5',  // Max tool-calling iterations (NUXT_AI_MAX_TOOL_ROUNDS)
     // GitHub App credentials (alternative to PAT — works with any OAuth provider)
     githubAppId: '',            // NUXT_GITHUB_APP_ID — numeric App ID (preferred); GitHub also accepts the Client ID (NUXT_OAUTH_GITHUB_CLIENT_ID)

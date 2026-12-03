@@ -32,10 +32,6 @@
           AI Metrics Assistant
         </v-toolbar-title>
         <v-spacer />
-        <v-btn v-if="userToken" icon size="small" variant="text" aria-label="Disconnect personal token" @click="clearUserToken" title="Disconnect token">
-          <v-icon size="small">mdi-key-remove</v-icon>
-          <v-tooltip activator="parent" :z-index="2147483647" location="bottom">Disconnect personal token</v-tooltip>
-        </v-btn>
         <v-btn icon size="small" variant="text" aria-label="Clear conversation" @click="clearConversation">
           <v-icon size="small">mdi-delete-outline</v-icon>
           <v-tooltip activator="parent" :z-index="2147483647" location="bottom">Clear conversation</v-tooltip>
@@ -70,69 +66,17 @@
           </div>
         </div>
 
-        <!-- Token setup guide -->
+        <!-- AI endpoint setup guide -->
         <div v-if="tokenSetupNeeded" class="ai-chat-token-setup pa-3">
           <v-icon size="40" color="warning" class="mb-2">mdi-key-alert</v-icon>
-          <p class="text-body-2 font-weight-medium mb-2">AI Token Required</p>
+          <p class="text-body-2 font-weight-medium mb-2">AI Endpoint Not Configured</p>
           <p class="text-body-2 text-grey-darken-1 mb-3">
             {{ tokenErrorMessage }}
           </p>
-
-          <v-expansion-panels variant="accordion" class="mb-3">
-            <v-expansion-panel>
-              <v-expansion-panel-title class="text-body-2 py-2">
-                <v-icon size="small" class="mr-2">mdi-server</v-icon>
-                Option 1: Server environment variable
-              </v-expansion-panel-title>
-              <v-expansion-panel-text>
-                <p class="text-caption text-grey-darken-1 mb-2">
-                  An administrator can set the <code>NUXT_AI_TOKEN</code> environment variable on the server
-                  with a GitHub fine-grained PAT that has <strong>Models → Read</strong> permission.
-                </p>
-                <p class="text-caption text-grey-darken-1">
-                  The token must be scoped to a <strong>personal account</strong> (not an organization).
-                </p>
-              </v-expansion-panel-text>
-            </v-expansion-panel>
-            <v-expansion-panel>
-              <v-expansion-panel-title class="text-body-2 py-2">
-                <v-icon size="small" class="mr-2">mdi-account-key</v-icon>
-                Option 2: Provide your personal token
-              </v-expansion-panel-title>
-              <v-expansion-panel-text>
-                <p class="text-caption text-grey-darken-1 mb-2">
-                  Create a
-                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" class="text-indigo">
-                    fine-grained personal access token
-                  </a>
-                  scoped to your <strong>personal account</strong> with <strong>Models → Read</strong> permission.
-                </p>
-                <v-text-field
-                  v-model="userTokenInput"
-                  type="password"
-                  placeholder="github_pat_..."
-                  variant="outlined"
-                  density="compact"
-                  hide-details
-                  class="mb-2"
-                  prepend-inner-icon="mdi-key"
-                />
-                <v-btn
-                  color="indigo"
-                  size="small"
-                  block
-                  :disabled="!userTokenInput.trim()"
-                  @click="saveUserToken"
-                >
-                  Save &amp; connect
-                </v-btn>
-                <p class="text-caption text-grey-darken-2 mt-2">
-                  <v-icon size="x-small">mdi-information-outline</v-icon>
-                  Token is stored in your browser session only and sent securely to the server per request.
-                </p>
-              </v-expansion-panel-text>
-            </v-expansion-panel>
-          </v-expansion-panels>
+          <p class="text-caption text-grey-darken-1">
+            An administrator sets <code>NUXT_AI_API_KEY</code> on the server, plus
+            <code>NUXT_AI_BASE_URL</code> and <code>NUXT_AI_MODEL</code> for any OpenAI-compatible endpoint.
+          </p>
         </div>
 
         <!-- Message bubbles -->
@@ -241,15 +185,7 @@ const errorMessage = ref('');
 const messagesContainer = ref<HTMLElement | null>(null);
 const tokenSetupNeeded = ref(false);
 const tokenErrorMessage = ref('');
-const userTokenInput = ref('');
-const userToken = ref('');
 let conversationVersion = 0;
-
-// Restore user token from sessionStorage
-if (import.meta.client) {
-  const stored = sessionStorage.getItem('ai-chat-user-token');
-  if (stored) userToken.value = stored;
-}
 
 const suggestedQuestions = computed(() => getSuggestedQuestions(props.currentTab));
 
@@ -259,25 +195,6 @@ function clearConversation() {
   isLoading.value = false;
   errorMessage.value = '';
   tokenSetupNeeded.value = false;
-}
-
-function saveUserToken() {
-  const token = userTokenInput.value.trim();
-  if (!token) return;
-  userToken.value = token;
-  userTokenInput.value = '';
-  tokenSetupNeeded.value = false;
-  if (import.meta.client) {
-    sessionStorage.setItem('ai-chat-user-token', token);
-  }
-}
-
-function clearUserToken() {
-  userToken.value = '';
-  userTokenInput.value = '';
-  if (import.meta.client) {
-    sessionStorage.removeItem('ai-chat-user-token');
-  }
 }
 
 function askQuestion(question: string) {
@@ -315,7 +232,6 @@ async function sendMessage() {
         conversationHistory: history,
         currentTab: props.currentTab,
         queryParams: props.queryParams,
-        userToken: userToken.value || undefined,
         dashboardData: {
           metrics: props.metrics,
           seats: props.seats,
