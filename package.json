@@ -23,7 +23,7 @@
     "consola": "^3.4.2",
     "date-holidays": "^3.24.4",
     "eslint": "^9.32.0",
-    "nuxt": "^3.21.10",
+    "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.5.7",
     "pg": "^8.19.0",
     "roboto-fontface": "^0.10.0",
@@ -37,7 +37,7 @@
   "devDependencies": {
     "@mdi/font": "^7.4.47",
     "@nuxt/fonts": "^0.13.0",
-    "@nuxt/test-utils": "^4.0.3",
+    "@nuxt/test-utils": "^4.4.0",
     "@playwright/test": "^1.65.0",
     "@types/pg": "^8.18.0",
     "@types/webfontloader": "^1.6.38",
