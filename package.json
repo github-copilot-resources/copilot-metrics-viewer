@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@mdi/font": "^7.4.47",
-    "@nuxt/fonts": "^0.13.0",
+    "@nuxt/fonts": "^1.2.2",
     "@nuxt/test-utils": "^4.4.0",
     "@playwright/test": "1.65.1",
     "@types/pg": "^8.23.1",
