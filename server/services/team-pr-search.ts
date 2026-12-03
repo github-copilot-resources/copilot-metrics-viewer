@@ -387,7 +387,8 @@ export interface TeamPrSearchRequest {
  * @throws {SearchAccessError} when no pull requests are visible in the org
  */
 export async function fetchTeamPrMetrics(request: TeamPrSearchRequest): Promise<TeamPrMetrics> {
-  const { logins, since, until, org, githubToken, apiBaseUrl = 'https://api.github.com' } = request;
+  const { logins, since, until, org, githubToken } = request;
+  const apiBaseUrl = request.apiBaseUrl || 'https://api.github.com';
 
   const buckets = buildWeekBuckets(since, until);
   const memberCount = logins.length;

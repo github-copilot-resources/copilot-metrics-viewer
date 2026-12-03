@@ -363,6 +363,15 @@ describe('fetchTeamPrMetrics', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('falls back to api.github.com when apiBaseUrl is an empty string', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(mockResponse({ data: {} }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchTeamPrMetrics({ ...baseRequest, apiBaseUrl: '' });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.github.com/graphql');
+  });
+
   it('computes totals, rolling average and per-person figures', async () => {
     const data = {
       [aliasFor(0, 0, 'merged')]: { issueCount: 8 },
