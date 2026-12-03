@@ -56,6 +56,8 @@ jobs:
       checks: write
       pull-requests: read
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
@@ -65,11 +67,11 @@ jobs:
       run: npm ci
     - name: Build the app
       run: npm run build
-    - name: Install Playwright Browsers
-      run: npx playwright install --with-deps
     - name: Run Vite tests
       run: CI=true npm test
     - name: Run Playwright tests
+      env:
+        HOME: /root
       run: |
           CI=true \
           NUXT_SESSION_PASSWORD=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
