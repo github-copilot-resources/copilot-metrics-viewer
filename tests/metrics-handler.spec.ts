@@ -24,7 +24,7 @@ function setQuery(q: Record<string, string>) { _mockQuery = q }
 // ── Module mocks ──────────────────────────────────────────────────────────────
 
 const mockGetMetricsDataV2 = vi.fn()
-vi.mock('../shared/utils/metrics-util-v2', () => ({
+vi.mock('../server/utils/metrics-util-v2', () => ({
   getMetricsDataV2: (...args: any[]) => mockGetMetricsDataV2(...args),
 }))
 

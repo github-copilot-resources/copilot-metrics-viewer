@@ -138,7 +138,7 @@ test.describe('Teams Comparison tests', () => {
             await expect(tiles.nth(index).getByTestId('team-pr-merged-value')).toHaveText(total);
         }
         const leaderboard = dashboard.page.getByTestId('team-leaderboard');
-        await leaderboard.getByRole('combobox').click();
+        await leaderboard.getByRole('combobox').first().click();
         await dashboard.page.getByRole('option', { name: 'PRs Merged', exact: true }).click();
         await expect(leaderboard.locator('thead')).toContainText('PRs Merged');
         await expect(leaderboard.locator('tbody')).not.toContainText('Not loaded');

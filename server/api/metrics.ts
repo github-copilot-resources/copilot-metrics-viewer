@@ -1,6 +1,6 @@
 import { convertToMetrics } from '@/model/MetricsToUsageConverter';
 import type { MetricsApiResponse } from "@/types/metricsApiResponse";
-import { getMetricsDataV2 } from '../../shared/utils/metrics-util-v2';
+import { getMetricsDataV2 } from '../utils/metrics-util-v2';
 import { Options } from '@/model/Options';
 import { requireTeamMembershipOrAdmin } from '../utils/team-membership';
 import { isMockMode } from '../services/github-copilot-usage-api-mock';
