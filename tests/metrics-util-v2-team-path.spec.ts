@@ -193,7 +193,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
       makeDayRecord('octokitten', '2026-03-15'),
     ]);
 
-    const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+    const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
     const result = await getMetricsDataV2(makeEvent(true));
 
     // Should return valid metrics without crashing
@@ -217,7 +217,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
       { ...makeDayRecord('octocat', '2026-03-27'), used_cli: true, used_agent: true },
       makeDayRecord('octokitten', '2026-03-28'),
     ].filter(record => record.day >= start && record.day <= end));
-    const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+    const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
     const result = await getMetricsDataV2(makeEvent());
 
     expect(mockGetUserDayMetrics).toHaveBeenCalledWith('organization', 'test-org', '2026-03-01', '2026-03-28');
@@ -235,7 +235,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
     ]);
 
     try {
-      const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+      const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
       const result = await getMetricsDataV2(makeEvent());
 
       expect(fetchRecords).toHaveBeenCalled();
@@ -249,7 +249,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
     // DB has no records — falls through to live API fetch path
     mockGetUserDayMetrics.mockResolvedValue([]);
 
-    const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+    const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
     await expect(getMetricsDataV2(makeEvent(false))).rejects.toMatchObject({
       statusCode: 401,
     });
@@ -258,7 +258,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
   it('returns empty result when team has no members', async () => {
     mockFetchAllTeamMembers.mockResolvedValue([]);
 
-    const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+    const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
     const result = await getMetricsDataV2(makeEvent(true));
 
     expect(result.metrics).toEqual([]);
@@ -282,7 +282,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
       aggregateTeamMetrics(records, new Set(records.map(record => record.user_login)))
     );
     try {
-      const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+      const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
       const result = await getMetricsDataV2(makeEvent(false));
       expect(result.reportData[0]?.daily_active_users).toBe(2);
       expect(result.reportData[0]?.loc_added_sum).toBe(300);
@@ -308,7 +308,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
     vi.stubGlobal('$fetch', fetchMock);
     const api = await vi.importActual<typeof import('../server/services/github-copilot-usage-api')>('../server/services/github-copilot-usage-api');
     mockFetchRawUserDayRecords.mockImplementationOnce(api.fetchRawUserDayRecords);
-    const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+    const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
     const result = await getMetricsDataV2(makeEvent(false));
 
     expect(fetchMock.mock.calls[0]?.[0]).toContain('/organization-users-28-day-report.json');
@@ -327,7 +327,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
       mockFetchRawUserDayRecords.mockResolvedValue(records);
       if (mode === 'direct') delete process.env.DATABASE_URL;
 
-      const { getMetricsDataV2 } = await import('../shared/utils/metrics-util-v2');
+      const { getMetricsDataV2 } = await import('../server/utils/metrics-util-v2');
       const result = await getMetricsDataV2(makeEvent(true));
 
       expect(result.reportData).toHaveLength(1);

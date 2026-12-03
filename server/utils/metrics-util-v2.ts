@@ -11,23 +11,23 @@
 
 import type { CopilotMetrics } from "@/model/Copilot_Metrics";
 import type { H3Event, EventHandlerRequest } from 'h3';
-import type { ReportDayTotals, OrgReport } from '../../server/services/github-copilot-usage-api';
+import type { ReportDayTotals, OrgReport } from '../services/github-copilot-usage-api';
 import { Options } from '@/model/Options';
-import { getLocale } from "./getLocale";
+import { getLocale } from '../../shared/utils/getLocale';
 import { filterHolidaysFromMetrics } from '@/utils/dateUtils';
-import { getMetricsData as getLegacyMetricsData } from './metrics-util';
-import { getMetricsByDateRange, getReportDataByDateRange, saveMetrics } from '../../server/storage/metrics-storage';
-import { getUserDayMetricsByDateRange, saveUserDayMetricsBatch } from '../../server/storage/user-day-metrics-storage';
-import { fetchLatestReport, fetchRawUserDayRecords, type MetricsReportRequest } from '../../server/services/github-copilot-usage-api';
+import { getMetricsData as getLegacyMetricsData } from '../../shared/utils/metrics-util';
+import { getMetricsByDateRange, getReportDataByDateRange, saveMetrics } from '../storage/metrics-storage';
+import { getUserDayMetricsByDateRange, saveUserDayMetricsBatch } from '../storage/user-day-metrics-storage';
+import { fetchLatestReport, fetchRawUserDayRecords, type MetricsReportRequest } from '../services/github-copilot-usage-api';
 import {
   sortCopilotMetricsByDate,
   sortReportDayTotalsByDay,
   transformReportToMetrics,
-} from '../../server/services/report-transformer';
-import { isMockMode } from '../../server/services/github-copilot-usage-api-mock';
-import { aggregateTeamMetrics } from '../../server/services/user-metrics-aggregator';
-import { fetchAllTeamMembers } from '../../server/api/seats';
-import { isDbConfigured } from '../../server/storage/db-config';
+} from '../services/report-transformer';
+import { isMockMode } from '../services/github-copilot-usage-api-mock';
+import { aggregateTeamMetrics } from '../services/user-metrics-aggregator';
+import { fetchAllTeamMembers } from '../api/seats';
+import { isDbConfigured } from '../storage/db-config';
 
 export interface MetricsDataResult {
   metrics: CopilotMetrics[];

@@ -31,7 +31,7 @@
     "unstorage": "^1.17.4",
     "vue": "latest",
     "vue-chartjs": "^5.3.2",
-    "vuetify": "^3.7.3",
+    "vuetify": "^3.13.8",
     "webfontloader": "^1.6.28"
   },
   "devDependencies": {
@@ -47,7 +47,7 @@
     "pg-mem": "^3.0.14",
     "playwright-core": "^1.65.1",
     "sass-embedded": "^1.108.2",
-    "typescript": "^7.0.2",
+    "typescript": "~5.9",
     "vite": "^8.4.1",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.3.14",

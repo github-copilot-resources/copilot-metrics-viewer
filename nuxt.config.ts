@@ -5,7 +5,7 @@ const version = JSON.parse(packageJson).version;
 
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
-  devtools: { enabled: true },
+  devtools: { enabled: process.env.NUXT_DEVTOOLS !== 'false' },
 
   future: {
     compatibilityVersion: 4
