@@ -364,7 +364,8 @@
                   </span>
                 </v-card-title>
                 <v-card-subtitle class="text-caption text-medium-emphasis pb-2">
-                  Source: Copilot Metrics API (<code>totals_by_cli.token_usage</code>) · {{ dateRangeDescription || 'last 28 days' }}
+                  Source: Copilot Metrics API (<code>totals_by_cli.token_usage</code>) ·
+                  <span class="text-error opacity-100 font-weight-bold" data-testid="billing-token-window">{{ (dateRangeDescription || 'last 28 days').trim() }}</span>
                 </v-card-subtitle>
                 <v-card-text>
                   <div v-if="topTokensChartData" style="height: 280px">
@@ -395,7 +396,7 @@
               </span>
             </v-card-title>
             <v-card-subtitle class="text-caption text-medium-emphasis pb-2 text-wrap">
-              <span class="text-error opacity-100 font-weight-medium" data-testid="billing-usage-window">
+              <span class="text-error opacity-100 font-weight-bold" data-testid="billing-usage-window">
                 Usage: {{ (dateRangeDescription || (storedAvailable ? 'latest 28 stored days' : 'last 28 days')).trim() }}.
                 Tokens use this window, not the billing month.
               </span>
