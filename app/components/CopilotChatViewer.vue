@@ -14,12 +14,14 @@
         <v-divider vertical class="mx-2 hidden-sm-and-down" />
         <div class="d-flex flex-column gap-1">
           <div class="text-caption text-medium-emphasis font-weight-medium mb-1">LEARN MORE</div>
-          <a href="https://docs.github.com/en/copilot/reference/copilot-usage-metrics" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/reference/copilot-usage-metrics" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">How metrics are calculated</span>
           </a>
-          <a href="https://docs.github.com/en/copilot/reference/interpret-copilot-metrics" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/reference/interpret-copilot-metrics" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Interpreting Copilot metrics</span>

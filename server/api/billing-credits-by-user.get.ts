@@ -43,7 +43,7 @@ import {
   parseBillingUserAliases,
   type BillingUserAliases,
 } from '../../shared/utils/billing-user-identity';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 import mockBilling from '../../public/mock-data/billing-credits-synthetic-attribution-demo.json';
 
 const CONCURRENCY = 8;

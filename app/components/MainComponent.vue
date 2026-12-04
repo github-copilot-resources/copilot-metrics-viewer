@@ -27,13 +27,13 @@
 
       <!-- Logged-in user avatar + logout (OAuth mode) -->
       <AuthState>
-        <template #default="{ loggedIn, user }">
+        <template #default="{ loggedIn, user: authUser }">
           <div v-show="loggedIn" class="user-info">
             Welcome,
             <v-avatar class="user-avatar">
-              <v-img v-if="user?.avatarUrl" :alt="user?.name" :src="user?.avatarUrl" />
+              <v-img v-if="authUser?.avatarUrl" :alt="authUser?.name" :src="authUser?.avatarUrl" />
               <v-icon v-else>mdi-account-circle</v-icon>
-            </v-avatar> {{ user?.name }}
+            </v-avatar> {{ authUser?.name }}
           </div>
           <v-btn v-if="showLogoutButton && loggedIn" class="logout-button" @click="logout">Logout</v-btn>
         </template>
@@ -568,6 +568,7 @@ export default defineNuxtComponent({
     }
   },
 
+  // eslint-disable-next-line vue/order-in-components -- Preserve the existing mixed-API layout.
   data() {
     return {
       tabItems: ['languages', 'editors', 'copilot chat', 'agent activity', 'pull requests', 'models', 'seat analysis', 'user metrics', 'my usage', 'billing', 'api response'],
@@ -596,6 +597,7 @@ export default defineNuxtComponent({
       }
     }
   },
+  // eslint-disable-next-line vue/order-in-components -- Preserve the existing mixed-API layout.
   created() {
     this.tabItems.unshift(this.getDisplayTabName(this.itemName));
     
@@ -647,6 +649,7 @@ export default defineNuxtComponent({
     const initialRouteTab = getInitialRouteTab(this.tabItems, this.route?.params || {});
     if (initialRouteTab) this.tab = initialRouteTab;
   },
+  // eslint-disable-next-line vue/order-in-components -- Preserve the existing mixed-API layout.
   async mounted() {
     // Probe the admin gate AND billing-token-configured flag. The endpoint never
     // throws — returns {isUsageAdmin:false} when no session is present or the user
@@ -717,6 +720,7 @@ export default defineNuxtComponent({
       console.error('Error loading initial data:', error);
     }
   },
+  // eslint-disable-next-line vue/order-in-components -- Preserve the existing mixed-API layout.
   async setup() {
     const themeState = useState('app-theme', () => 'light');
     const isDark = computed(() => themeState.value === 'dark');
@@ -923,7 +927,6 @@ export default defineNuxtComponent({
     const adminQueryParams = computed<Record<string, string>>(() => {
       const options = Options.fromRoute(route.value);
       const p = options.toParams();
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { since: _s, until: _u, ...identity } = p;
       return identity;
     });

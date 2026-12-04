@@ -20,13 +20,10 @@ import { Options } from '@/model/Options';
 import { baseScope } from '../storage/user-day-metrics-storage';
 import { getPool } from '../storage/db';
 import { yesterdayIso, liveWindow, mockRange as buildMockRange } from '../utils/data-range-utils';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 import mockOrgMetrics from '../../public/mock-data/new-api/organization-28-day-report.json';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 import mockEntMetrics from '../../public/mock-data/new-api/enterprise-28-day-report.json';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 import mockOrgUsers from '../../public/mock-data/new-api/organization-users-28-day-report.json';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 import mockEntUsers from '../../public/mock-data/new-api/enterprise-users-28-day-report.json';
 
 export interface DataRange {

@@ -16,12 +16,14 @@
         <v-divider vertical class="mx-2 hidden-sm-and-down" />
         <div class="d-flex flex-column gap-1">
           <div class="text-caption text-medium-emphasis font-weight-medium mb-1">LEARN MORE</div>
-          <a href="https://docs.github.com/en/copilot/reference/interpret-copilot-metrics" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/reference/interpret-copilot-metrics" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Interpreting Copilot metrics</span>
           </a>
-          <a href="https://docs.github.com/en/copilot/tutorials/roll-out-at-scale" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/tutorials/roll-out-at-scale" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Rolling out at scale</span>
@@ -336,7 +338,8 @@
                 <span v-else class="text-disabled" title="ai_credits_used is not yet reported by GitHub for this period">—</span>
               </td>
               <td class="text-center">
-                <v-chip v-if="item.ai_adoption_phase"
+                <v-chip
+v-if="item.ai_adoption_phase"
                   size="x-small"
                   variant="outlined"
                   :color="adoptionPhaseColor(item.ai_adoption_phase.phase_number)"
@@ -565,7 +568,6 @@ export default defineComponent({
     },
     userMetrics: {
       type: Array as PropType<UserTotals[]>,
-      required: true,
       default: () => []
     },
     dateRangeDescription: {

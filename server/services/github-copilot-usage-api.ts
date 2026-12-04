@@ -389,7 +389,7 @@ export interface UserReport {
 
 // --- Helper: merge breakdown arrays by key ---
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function mergeBreakdown<T>(
   existing: T[] | undefined,
   incoming: T[] | undefined,

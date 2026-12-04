@@ -13,12 +13,14 @@
         <v-divider vertical class="mx-2 hidden-sm-and-down" />
         <div class="d-flex flex-column gap-1 flex-shrink-0">
           <div class="text-caption text-medium-emphasis font-weight-medium mb-1">LEARN MORE</div>
-          <a href="https://docs.github.com/en/copilot/using-github-copilot/github-copilot-in-github-com/collaborating-with-pull-requests-using-copilot" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/using-github-copilot/github-copilot-in-github-com/collaborating-with-pull-requests-using-copilot" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Copilot for Pull Requests</span>
           </a>
-          <a href="https://docs.github.com/en/copilot/using-github-copilot/code-review/using-copilot-code-review" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/using-github-copilot/code-review/using-copilot-code-review" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Copilot code review</span>

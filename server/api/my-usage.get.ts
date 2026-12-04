@@ -44,9 +44,8 @@ import { buildBillingApiUrl } from '../utils/billing-url';
 import { aggregateBillingSpend, type BillingUsageItem } from '../utils/billing-spend-aggregator';
 import { isUsageAdminForEvent } from '../utils/usage-admin';
 import { emitAuditEvent } from '../utils/audit';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 import mockUsersOrg28Day from '../../public/mock-data/new-api/organization-users-28-day-report.json';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 import mockUsersEnt28Day from '../../public/mock-data/new-api/enterprise-users-28-day-report.json';
 
 /**
