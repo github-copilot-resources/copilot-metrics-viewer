@@ -467,7 +467,7 @@
                 <div v-else-if="chartTrendData.length === 0" class="text-disabled text-caption">
                   No historical snapshots for {{ selectedUser.login }}
                 </div>
-                <Line v-else style="width:100%;height:100%;" :data="chartTrendChartData" :options="chartTrendOptions" />
+                <LineChart v-else style="width:100%;height:100%;" :data="chartTrendChartData" :options="chartTrendOptions" />
               </div>
             </v-card>
           </v-col>
@@ -492,7 +492,7 @@
           </div>
           <div v-else>
             <div class="text-caption mb-4">28-day rolling window snapshots stored by the sync job</div>
-            <Line :data="trendChartData" :options="trendChartOptions" />
+            <LineChart :data="trendChartData" :options="trendChartOptions" />
           </div>
         </v-card-text>
       </v-card>
@@ -506,7 +506,7 @@
           <h2>User Metrics History</h2>
           <div class="text-caption mb-4">Trends across stored 28-day snapshots</div>
           <div style="height: 320px; position: relative;">
-            <Line :data="historyChartData" :options="historyChartOptions" />
+            <LineChart :data="historyChartData" :options="historyChartOptions" />
           </div>
           <br>
           <v-data-table
@@ -539,7 +539,7 @@ import type { UserTotals } from '../../server/services/github-copilot-usage-api'
 import type { UserSummary } from '#shared/utils/anonymous-kpis';
 import type { UserMetricsHistoryEntry, UserTimeSeriesEntry } from '../../server/storage/user-metrics-storage';
 import { CHAT_FEATURES, AGENT_FEATURES, COMPLETION_FEATURES, FEATURE_LABELS } from '../../shared/utils/feature-classification';
-import { Line, Bar, Doughnut } from 'vue-chartjs';
+import { Line as LineChart, Bar, Doughnut } from 'vue-chartjs';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -557,7 +557,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarEleme
 
 export default defineComponent({
   name: 'UserMetricsViewer',
-  components: { Line, Bar, Doughnut, CsvExportButton },
+  components: { LineChart, Bar, Doughnut, CsvExportButton },
   props: {
     summary: {
       type: Object as PropType<UserSummary | null>,
@@ -1205,7 +1205,7 @@ export default defineComponent({
         legend: { position: 'bottom' as const, labels: { padding: 12 } },
         tooltip: {
           callbacks: {
-            label: (ctx: any) => {
+            label: (ctx: import('chart.js').TooltipItem<'doughnut'>) => {
               const total = ctx.dataset.data.reduce((a: number, b: number) => a + b, 0);
               const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(0) : '0';
               return ` ${ctx.label} (${pct}%)`;

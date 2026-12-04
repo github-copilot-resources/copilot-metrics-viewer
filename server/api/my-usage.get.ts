@@ -210,7 +210,7 @@ export default defineEventHandler(async (event): Promise<MyUsageResponse> => {
           .filter(r => matchesLogin(myLogin, r.user_login))
       : [];
 
-    let totals: UserTotals | null = null;
+    let totals: UserTotals | null;
     if (dayRecords.length > 0) {
       totals = aggregateUserDayRecords(dayRecords)[0] ?? null;
     } else {

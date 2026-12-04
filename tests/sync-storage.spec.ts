@@ -9,11 +9,15 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { generateMockReport, mockRequestDownloadLinks } from '../server/services/github-copilot-usage-api-mock';
+import { generateMockReport } from '../server/services/github-copilot-usage-api-mock';
 import { transformReportToMetrics, transformDayToMetrics } from '../server/services/report-transformer';
-import type { OrgReport, ReportDayTotals, MetricsReportRequest } from '../server/services/github-copilot-usage-api';
-import type { StoredMetrics } from '../server/storage/types';
+import type { ReportDayTotals, MetricsReportRequest } from '../server/services/github-copilot-usage-api';
+import type { DateRangeQuery, StoredMetrics } from '../server/storage/types';
+import type { CopilotMetrics } from '../app/model/Copilot_Metrics';
 import { syncUserUsage, syncTeamMembership } from '../server/services/roster-foundation-sync';
+import { syncBulk, syncMetricsForDate, syncMetricsForDateRange, detectGaps, syncGaps, getSyncStats } from '../server/services/sync-service';
+import { saveMetrics, getMetrics, getMetricsByDateRange, getReportData } from '../server/storage/metrics-storage';
+import { markSyncCompleted, markSyncFailed, markSyncInProgress } from '../server/storage/sync-storage';
 
 // Build a storage key for the in-memory mock (mirrors old key-value approach)
 function buildKey(scope: string, identifier: string, date: string, team?: string): string {
@@ -26,7 +30,7 @@ function buildKey(scope: string, identifier: string, date: string, team?: string
 const storageMap = new Map<string, unknown>();
 
 vi.mock('../server/storage/metrics-storage', () => ({
-  saveMetrics: vi.fn(async (scope: string, scopeIdentifier: string, metricsDate: string, data: any, teamSlug?: string, reportData?: any) => {
+  saveMetrics: vi.fn(async (scope: string, scopeIdentifier: string, metricsDate: string, data: CopilotMetrics, teamSlug?: string, reportData?: ReportDayTotals) => {
     const key = buildKey(scope, scopeIdentifier, metricsDate, teamSlug);
     storageMap.set(key, {
       scope,
@@ -53,8 +57,8 @@ vi.mock('../server/storage/metrics-storage', () => ({
     const key = buildKey(scope, scopeIdentifier, metricsDate, teamSlug);
     return storageMap.has(key);
   }),
-  getMetricsByDateRange: vi.fn(async (query: any) => {
-    const results: any[] = [];
+  getMetricsByDateRange: vi.fn(async (query: DateRangeQuery) => {
+    const results: CopilotMetrics[] = [];
     const start = new Date(query.startDate);
     const end = new Date(query.endDate);
     const current = new Date(start);
@@ -95,10 +99,10 @@ vi.mock('../server/storage/seats-storage', () => ({
 
 // Mock the API to use mock functions
 vi.mock('../server/services/github-copilot-usage-api', async (importOriginal) => {
-  const actual = await importOriginal() as any;
+  const actual = await importOriginal<typeof import('../server/services/github-copilot-usage-api')>();
   return {
     ...actual,
-    fetchLatestReport: vi.fn(async (request: MetricsReportRequest, _headers: HeadersInit) => {
+    fetchLatestReport: vi.fn(async (_request: MetricsReportRequest, _headers: HeadersInit) => {
       return generateMockReport('2026-02-05', '2026-03-04');
     }),
     fetchReportForDate: vi.fn(async (request: MetricsReportRequest, _headers: HeadersInit, day: string) => {
@@ -106,11 +110,6 @@ vi.mock('../server/services/github-copilot-usage-api', async (importOriginal) =>
     }),
   };
 });
-
-// Import sync service AFTER mocks are set up
-import { syncBulk, syncMetricsForDate, syncMetricsForDateRange, detectGaps, syncGaps, getSyncStats } from '../server/services/sync-service';
-import { saveMetrics, getMetrics, hasMetrics, getMetricsByDateRange, getReportData } from '../server/storage/metrics-storage';
-import { markSyncCompleted, markSyncFailed, markSyncInProgress } from '../server/storage/sync-storage';
 
 const TEST_HEADERS = {
   'Authorization': 'Bearer test-token',
@@ -190,7 +189,6 @@ describe('Sync Service & Storage', () => {
     it('should skip already-synced days', async () => {
       // First sync
       await syncBulk('organization', 'test-org', TEST_HEADERS);
-      const firstCallCount = (saveMetrics as any).mock.calls.length;
 
       vi.clearAllMocks();
 
@@ -206,7 +204,7 @@ describe('Sync Service & Storage', () => {
       await syncBulk('organization', 'test-org', TEST_HEADERS);
 
       // Check that saveMetrics was called with 6 args (including reportData)
-      const call = (saveMetrics as any).mock.calls[0];
+      const call = vi.mocked(saveMetrics).mock.calls[0]!;
       expect(call).toHaveLength(6);
       expect(call[0]).toBe('organization'); // scope
       expect(call[1]).toBe('test-org'); // identifier
@@ -223,7 +221,7 @@ describe('Sync Service & Storage', () => {
       expect(result.success).toBe(true);
       expect(result.savedDays).toBeGreaterThan(0);
       // Verify team slug is passed to saveMetrics
-      const call = (saveMetrics as any).mock.calls[0];
+      const call = vi.mocked(saveMetrics).mock.calls[0]!;
       expect(call[4]).toBe('my-team'); // teamSlug
     });
 
@@ -240,9 +238,9 @@ describe('Sync Service & Storage', () => {
       const daysBack = 3;
       // First do an unrestricted sync to know what all dates look like
       await syncBulk('organization', 'test-org-full', TEST_HEADERS);
-      const allDates = (saveMetrics as any).mock.calls
-        .filter((call: any[]) => call[1] === 'test-org-full')
-        .map((call: any[]) => call[2] as string)
+      const allDates = vi.mocked(saveMetrics).mock.calls
+        .filter(call => call[1] === 'test-org-full')
+        .map(call => call[2])
         .sort();
       const expectedMostRecent = allDates.slice(-daysBack);
 
@@ -251,7 +249,7 @@ describe('Sync Service & Storage', () => {
 
       await syncBulk('organization', 'test-org', TEST_HEADERS, undefined, daysBack);
 
-      const savedDates = (saveMetrics as any).mock.calls.map((call: any[]) => call[2] as string).sort();
+      const savedDates = vi.mocked(saveMetrics).mock.calls.map(call => call[2]).sort();
       expect(savedDates).toHaveLength(daysBack);
       expect(savedDates).toEqual(expectedMostRecent);
     });
@@ -428,16 +426,12 @@ describe('Storage Round-Trip', () => {
   });
 
   it('should store and retrieve CopilotMetrics via in-memory mock', async () => {
-    // Generate mock report
-    const report = generateMockReport('2026-02-01', '2026-02-03');
-    const metrics = transformReportToMetrics(report);
-
     // Save via sync
     const result = await syncBulk('organization', 'test-org', TEST_HEADERS);
     expect(result.savedDays).toBeGreaterThan(0);
 
     // Verify stored data is retrievable via getMetrics
-    const firstCall = (saveMetrics as any).mock.calls[0];
+    const firstCall = vi.mocked(saveMetrics).mock.calls[0]!;
     const storedDate = firstCall[2];
     const retrieved = await getMetrics('organization', 'test-org', storedDate);
     expect(retrieved).not.toBeNull();
@@ -448,7 +442,7 @@ describe('Storage Round-Trip', () => {
   it('should store and retrieve raw ReportDayTotals', async () => {
     await syncBulk('organization', 'test-org', TEST_HEADERS);
 
-    const firstCall = (saveMetrics as any).mock.calls[0];
+    const firstCall = vi.mocked(saveMetrics).mock.calls[0]!;
     const storedDate = firstCall[2];
     const reportData = await getReportData('organization', 'test-org', storedDate);
     expect(reportData).not.toBeNull();

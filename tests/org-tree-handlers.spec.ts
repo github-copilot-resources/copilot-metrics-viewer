@@ -1,5 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { H3Event } from 'h3'
+
+interface MockEvent {
+  _query: Record<string, string>
+  _headers?: Record<string, string>
+}
 
 // ── vi.hoisted: runs at hoist-time so it's available inside vi.mock factories ─
 const mockCfg = vi.hoisted(() => ({
@@ -25,9 +31,9 @@ const graphServiceMocks = vi.hoisted(() => ({
 vi.mock('../server/services/microsoft-graph-service', () => graphServiceMocks)
 
 // ── Stub h3 globals that server handlers expect ────────────────────────────────
-;(globalThis as any).defineEventHandler = (handler: any) => handler
-;(globalThis as any).getQuery = (event: any) => event._query ?? {}
-;(globalThis as any).getRequestHeader = (event: any, name: string) => (event._headers ?? {})[name.toLowerCase()] ?? undefined
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('getQuery', (event: MockEvent) => event._query ?? {})
+vi.stubGlobal('getRequestHeader', (event: MockEvent, name: string) => (event._headers ?? {})[name.toLowerCase()] ?? undefined)
 
 // ── Helper: set mock config then fresh-import handler ────────────────────────
 function setConfig(isDataMocked: boolean) {
@@ -38,14 +44,14 @@ async function loadSearchHandler(isDataMocked: boolean) {
   setConfig(isDataMocked)
   vi.resetModules()
   const mod = await import('../server/api/org-search')
-  return (mod as any).default
+  return (event: MockEvent) => mod.default(event as unknown as H3Event)
 }
 
 async function loadReportsHandler(isDataMocked: boolean) {
   setConfig(isDataMocked)
   vi.resetModules()
   const mod = await import('../server/api/org-reports')
-  return (mod as any).default
+  return (event: MockEvent) => mod.default(event as unknown as H3Event)
 }
 
 beforeEach(() => {
@@ -70,14 +76,14 @@ describe('org-search handler (mock mode)', () => {
   it('filters mock users by displayName (case-insensitive)', async () => {
     const handler = await loadSearchHandler(true)
     const result = await handler({ _query: { q: 'mona' } })
-    const names = result.map((u: any) => u.displayName)
+    const names = result.map(u => u.displayName)
     expect(names).toContain('Monalisa Octocat')
   })
 
   it('filters mock users by email', async () => {
     const handler = await loadSearchHandler(true)
     const result = await handler({ _query: { q: 'defunkt@' } })
-    expect(result.some((u: any) => (u.mail ?? '').includes('defunkt@'))).toBe(true)
+    expect(result.some(u => (u.mail ?? '').includes('defunkt@'))).toBe(true)
   })
 
   it('returns multiple matches when query is broad', async () => {

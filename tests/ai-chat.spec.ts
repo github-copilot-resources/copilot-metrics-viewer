@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { aiTools, buildSystemPrompt, getSuggestedQuestions } from '../server/services/ai-tools';
-import { executeTool, type ToolCallRequest } from '../server/services/ai-tool-executor';
+import { executeTool, type CachedData } from '../server/services/ai-tool-executor';
 import type { H3Event } from 'h3';
 
 // Mock H3Event for tool executor
@@ -235,13 +235,13 @@ describe('getSuggestedQuestions', () => {
 
 describe('AI Tool Executor', () => {
   const cachedData = {
-    metrics: sampleMetrics as any,
+    metrics: sampleMetrics,
     originalMetrics: undefined,
-    reportData: sampleReportData as any,
-    seats: sampleSeats as any,
+    reportData: sampleReportData,
+    seats: sampleSeats,
     totalSeats: 3,
-    userMetrics: sampleUserMetrics as any,
-  };
+    userMetrics: sampleUserMetrics,
+  } as unknown as CachedData;
 
   describe('get_metrics_summary', () => {
     it('should return summary with key metrics', async () => {

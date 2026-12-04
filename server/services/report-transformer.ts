@@ -69,7 +69,6 @@ function buildCodeCompletions(day: ReportDayTotals) {
     // Build models from model_feature data (code_completion only)
     const modelNames = [...new Set(completionModels.map(m => m.model))];
     const models = modelNames.map(modelName => {
-      const modelData = completionModels.find(m => m.model === modelName);
       // totals_by_language_model has no feature field, so we can't filter it.
       // Use totals_by_language_feature (code_completion filtered) for per-language LOC.
       const languages = completionLangs.map(lf => ({

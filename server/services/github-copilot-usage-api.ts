@@ -6,13 +6,13 @@
 
 import { isMockMode, mockRequestDownloadLinks, mockRequestUserDownloadLinks, generateMockReport, getMockReportWindow } from './github-copilot-usage-api-mock';
 import { createLogger } from '../utils/logger'
+import { $fetch as _ofetch } from 'ofetch';
 
 const newApiLogger = createLogger('new-api')
 const userMetricsLogger = createLogger('user-metrics-api')
 
 // Import $fetch for standalone (non-Nitro) environments
 // In Nitro context, $fetch is auto-imported; this is a no-op there
-import { $fetch as _ofetch } from 'ofetch';
 const _fetch: typeof _ofetch = typeof $fetch !== 'undefined' ? ($fetch as typeof _ofetch) : _ofetch;
 
 // --- API Response Types ---
@@ -718,7 +718,7 @@ export function normalizeReportResponse(response: OrgReport | ReportDayTotals): 
  */
 export async function downloadReport(
   downloadUrl: string,
-  orgIdentifier?: string
+  _orgIdentifier?: string
 ): Promise<OrgReport> {
   const response = await _fetch<OrgReport | ReportDayTotals>(downloadUrl, {
     responseType: 'json',

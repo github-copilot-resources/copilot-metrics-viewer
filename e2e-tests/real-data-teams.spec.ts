@@ -21,7 +21,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { DashboardPage } from './pages/DashboardPage';
-import { UserMetricsTab } from './pages/UserMetricsTab';
+import type { UserMetricsTab } from './pages/UserMetricsTab';
 
 // Skip entire file when running with mock data (CI/Docker).
 // Note: playwright.config.ts forces NUXT_PUBLIC_IS_DATA_MOCKED=true at import time,

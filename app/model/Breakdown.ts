@@ -7,7 +7,8 @@ export class Breakdown {
   acceptanceRateByCount: number;
   acceptanceRateByLines: number;
 
-  constructor(data: any) {
+  constructor(value: Omit<Breakdown, 'acceptanceRateByCount' | 'acceptanceRateByLines'> & Partial<Pick<Breakdown, 'acceptanceRateByCount' | 'acceptanceRateByLines'>>) {
+    const data = value as Breakdown;
     this.name = data.name;
     this.acceptedPrompts = data.acceptedPrompts;
     this.suggestedPrompts = data.suggestedPrompts;

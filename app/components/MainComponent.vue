@@ -459,8 +459,6 @@ export default defineNuxtComponent({
       if (this.signInRequired || !this.dateRange.since || !this.dateRange.until || this.isLoading) {
         return;
       }
-      const config = useRuntimeConfig();
-
       this.isLoading = true;
       // Clear previous API errors when making a new request
       this.apiError = undefined;
@@ -490,13 +488,13 @@ export default defineNuxtComponent({
           this.apiError = 'No data returned from API - check if the organization exists and has any activity';
         }
 
-      } catch (error: any) {
-        this.processError(error);
+      } catch (error: unknown) {
+        this.processError(error as H3Error<{ message?: string }>);
       } finally {
         this.isLoading = false;
       }
     },
-    processError(error: H3Error) {
+    processError(error: H3Error<{ message?: string }>) {
       console.error(error || 'No data returned from API');
       // Check the status code of the error response
       if (error && error.statusCode) {
@@ -514,7 +512,7 @@ export default defineNuxtComponent({
             this.apiError = `500 Internal Server Error - most likely a bug in the app. Error: ${error.message}`;
             break;
           case 403: {
-            const ghMessage = (error as any)?.data?.message || error.message || '';
+            const ghMessage = error?.data?.message || error.message || '';
             this.apiError = `403 Forbidden from GitHub: ${ghMessage}. Common causes: (1) classic PAT missing 'read:org' scope (required for seats and per-user metrics), (2) fine-grained PAT not supported for this endpoint, (3) account lacks org owner / billing manager / Copilot admin role, or (4) PAT not SSO-authorized for this org.`;
             break;
           }
@@ -548,7 +546,7 @@ export default defineNuxtComponent({
     /** Handle page navigation from SeatsAnalysisViewer paginator */
     async handleSeatsPageChange(page: number) {
       // Update setup ref so the reactive query re-evaluates with the new page
-      (this as any).seatsCurrentPage = page;
+      this.seatsCurrentPage = page;
       await this.fetchSeats();
     },
     /** Fetch seats and user-metrics history (DB / historical mode) */
@@ -575,14 +573,12 @@ export default defineNuxtComponent({
       tabItems: ['languages', 'editors', 'copilot chat', 'agent activity', 'pull requests', 'models', 'seat analysis', 'user metrics', 'my usage', 'billing', 'api response'],
       tab: null as string | null,
       dateRangeDescription: 'Over the last 28 days',
-      isLoading: false,
       metricsReady: false,
       metrics: [] as Metrics[],
       originalMetrics: [] as CopilotMetrics[],
       reportData: [] as ReportDayTotals[],
       seatsReady: false,
       seatsLoadError: undefined as string | undefined,
-      seatsCurrentPage: 1,
       seatsPerPage:     300,
       seatsHistory:     [] as SeatHistoryEntry[],
       userMetricsReady: false,
@@ -727,7 +723,7 @@ export default defineNuxtComponent({
     function toggleTheme() {
       const next = isDark.value ? 'light' : 'dark';
       themeState.value = next;
-      if (process.client) localStorage.setItem('copilot-metrics-theme', next);
+      if (import.meta.client) localStorage.setItem('copilot-metrics-theme', next);
     }
 
     const { loggedIn, user } = useUserSession()

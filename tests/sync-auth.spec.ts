@@ -16,6 +16,8 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 
+import { getSyncAuthHeaders } from '../server/utils/sync-auth';
+
 const {
   mockListAppInstallations,
   mockOfetch,
@@ -38,8 +40,6 @@ vi.mock('ofetch', () => ({
   $fetch: mockOfetch,
   ofetch: mockOfetch,
 }));
-
-import { getSyncAuthHeaders } from '../server/utils/sync-auth';
 
 // A throw-away RSA private key, generated once per test run only for exercising
 // the real JWT signing path. Not a credential for anything.
@@ -66,14 +66,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   for (const v of MANAGED_VARS) {
     ORIGINAL_ENV[v] = process.env[v];
-    delete process.env[v];
+    Reflect.deleteProperty(process.env, v);
   }
 });
 
 afterEach(() => {
   for (const v of MANAGED_VARS) {
     if (ORIGINAL_ENV[v] !== undefined) process.env[v] = ORIGINAL_ENV[v];
-    else delete process.env[v];
+    else Reflect.deleteProperty(process.env, v);
   }
 });
 

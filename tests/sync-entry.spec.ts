@@ -17,6 +17,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MockInstance } from 'vitest';
+import { runSync } from '../server/sync-entry';
 
 // ── Mocks (hoisted by Vitest before imports) ─────────────────────────────────
 
@@ -63,9 +64,6 @@ vi.mock('../server/utils/sync-auth', () => ({
   getSyncAuthHeaders: mockGetSyncAuthHeaders,
 }));
 
-// Import runSync after mocks are registered
-import { runSync } from '../server/sync-entry';
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /** The set of env vars managed by these tests. */
@@ -93,7 +91,7 @@ function withEnv(env: Partial<Record<(typeof MANAGED_VARS)[number], string | und
 
     try {
       // Clear all managed vars, then apply the provided ones
-      for (const key of MANAGED_VARS) delete process.env[key];
+      for (const key of MANAGED_VARS) Reflect.deleteProperty(process.env, key);
       for (const [k, v] of Object.entries(env) as [string, string | undefined][]) {
         if (v !== undefined) process.env[k] = v;
       }
@@ -104,7 +102,7 @@ function withEnv(env: Partial<Record<(typeof MANAGED_VARS)[number], string | und
         if (saved[key] !== undefined) {
           process.env[key] = saved[key];
         } else {
-          delete process.env[key];
+          Reflect.deleteProperty(process.env, key);
         }
       }
     }

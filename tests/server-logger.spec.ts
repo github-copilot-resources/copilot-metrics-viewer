@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EventEmitter } from 'node:events'
-
-;(globalThis as any).defineEventHandler = (handler: any) => handler
+import type { H3Event } from 'h3'
 
 const originalEnv = { ...process.env }
 
@@ -32,7 +31,7 @@ function createEvent(url: string, requestId?: string) {
   res.setHeader = (name: string, value: string) => { res.headers[name.toLowerCase()] = value }
   res.getHeader = (name: string) => res.headers[name.toLowerCase()]
 
-  return {
+  const event = {
     method: 'GET',
     node: {
       req: {
@@ -43,16 +42,18 @@ function createEvent(url: string, requestId?: string) {
       res
     },
     context: {}
-  } as any
+  }
+  return event as typeof event & H3Event
 }
 
 beforeEach(() => {
   process.env = { ...originalEnv }
-  ;(globalThis as any).useRuntimeConfig = () => ({
+  vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+  vi.stubGlobal('useRuntimeConfig', () => ({
     logLevel: 'info',
     logFormat: 'pretty',
     logRequests: 'false'
-  })
+  }))
 })
 
 afterEach(() => {
@@ -63,11 +64,11 @@ afterEach(() => {
 
 describe('server logger', () => {
   it('honors NUXT_LOG_LEVEL from runtime config', async () => {
-    ;(globalThis as any).useRuntimeConfig = () => ({
+    vi.stubGlobal('useRuntimeConfig', () => ({
       logLevel: 'warn',
       logFormat: 'pretty',
       logRequests: 'false'
-    })
+    }))
     const captured = captureConsole()
     const { createLogger } = await importFresh<typeof import('../server/utils/logger')>('../server/utils/logger')
 
@@ -98,11 +99,11 @@ describe('request log middleware', () => {
   })
 
   it('skips health endpoints', async () => {
-    ;(globalThis as any).useRuntimeConfig = () => ({
+    vi.stubGlobal('useRuntimeConfig', () => ({
       logLevel: 'debug',
       logFormat: 'pretty',
       logRequests: 'true'
-    })
+    }))
     const captured = captureConsole()
     const middleware = await importFresh<typeof import('../server/middleware/00.log')>('../server/middleware/00.log')
     const event = createEvent('/api/health')
@@ -115,11 +116,11 @@ describe('request log middleware', () => {
   })
 
   it('redacts query strings from request logs', async () => {
-    ;(globalThis as any).useRuntimeConfig = () => ({
+    vi.stubGlobal('useRuntimeConfig', () => ({
       logLevel: 'debug',
       logFormat: 'pretty',
       logRequests: 'true'
-    })
+    }))
     const captured = captureConsole()
     const middleware = await importFresh<typeof import('../server/middleware/00.log')>('../server/middleware/00.log')
     const event = createEvent('/auth/github?code=secret-code&state=secret-state')

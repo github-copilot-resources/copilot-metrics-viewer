@@ -184,7 +184,7 @@ import { agentLoc, agentLocSharePct } from '@/utils/teamMetrics';
 import { Bar } from 'vue-chartjs';
 import {
   Chart as ChartJS, CategoryScale, LinearScale,
-  BarElement, Title, Tooltip, Legend
+  BarElement, Title, Tooltip, Legend, type ChartDataset
 } from 'chart.js';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
@@ -228,15 +228,15 @@ export default defineComponent({
     const agentContributionPct = ref<number | null>(null);
     const avgAgentLinesDeleted = ref(0);
 
-    const dailyLocChartData      = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userInitiatedChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentInitiatedChartData= ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userModeSummaryChartData  = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentModeSummaryChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userModelChartData     = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentModelChartData    = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userLanguageChartData  = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentLanguageChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const dailyLocChartData      = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userInitiatedChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentInitiatedChartData= ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userModeSummaryChartData  = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentModeSummaryChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userModelChartData     = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentModelChartData    = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userLanguageChartData  = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentLanguageChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
 
     const baseOpts = {
       responsive: true, maintainAspectRatio: false,

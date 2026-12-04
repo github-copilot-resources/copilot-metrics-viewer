@@ -11,28 +11,35 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { H3Event } from 'h3';
+
+import handler from '../server/api/admin/sync.post';
 
 // Install Nitro global stubs in vi.hoisted so they're set BEFORE the static
 // `import handler` below executes — under environment:'node' (chosen via the
 // header above to avoid pulling @nuxt/test-utils' router-dependent setup),
 // h3/Nitro globals like defineEventHandler are not auto-injected.
-vi.hoisted(() => {
-  (globalThis as any).defineEventHandler = (h: any) => h;
-  (globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-    const err: any = new Error(statusMessage);
-    err.statusCode = statusCode;
-    return err;
+const state = vi.hoisted(() => {
+  const data = {
+    query: {} as Record<string, string>,
+    body: {} as Record<string, unknown>,
+    config: {} as Record<string, unknown>,
+    session: null as unknown,
   };
-  (globalThis as any).getQuery = () => (globalThis as any).__test_query || {};
-  (globalThis as any).readBody = async () => (globalThis as any).__test_body || {};
-  (globalThis as any).useRuntimeConfig = () => (globalThis as any).__test_config || {};
-  (globalThis as any).getUserSession = async () => (globalThis as any).__test_session;
+  vi.stubGlobal('defineEventHandler', (handler: unknown) => handler);
+  vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+    Object.assign(new Error(statusMessage), { statusCode }));
+  vi.stubGlobal('getQuery', () => data.query);
+  vi.stubGlobal('readBody', async () => data.body);
+  vi.stubGlobal('useRuntimeConfig', () => data.config);
+  vi.stubGlobal('getUserSession', async () => data.session);
+  return data;
 });
 
-function setQuery(q: Record<string, string>) { (globalThis as any).__test_query = q; }
-function setBody(b: Record<string, unknown>) { (globalThis as any).__test_body = b; }
-function setConfig(c: Record<string, unknown>) { (globalThis as any).__test_config = c; }
-function setSession(s: any) { (globalThis as any).__test_session = s; }
+function setQuery(q: Record<string, string>) { state.query = q; }
+function setBody(b: Record<string, unknown>) { state.body = b; }
+function setConfig(c: Record<string, unknown>) { state.config = c; }
+function setSession(s: unknown) { state.session = s; }
 
 vi.mock('../server/services/github-copilot-usage-api-mock', () => ({
   isMockMode: () => false,
@@ -41,8 +48,8 @@ vi.mock('../server/services/github-copilot-usage-api-mock', () => ({
 // Auto-imports route `useRuntimeConfig` to '#app/nuxt' (see .nuxt/imports.d.ts);
 // stub it with just our test-controllable getter to avoid pulling Nuxt runtime.
 vi.mock('#app/nuxt', () => ({
-  useRuntimeConfig: () => (globalThis as any).__test_config || {},
-  defineNuxtPlugin: (h: any) => h,
+  useRuntimeConfig: () => state.config,
+  defineNuxtPlugin: (handler: unknown) => handler,
 }));
 
 const mockEmitAuditEvent = vi.hoisted(() => vi.fn());
@@ -50,7 +57,7 @@ vi.mock('../server/utils/audit', () => ({ emitAuditEvent: mockEmitAuditEvent }))
 
 const mockRequireUsageAdmin = vi.fn();
 vi.mock('../server/utils/usage-admin', () => ({
-  requireUsageAdmin: (...a: any[]) => mockRequireUsageAdmin(...a),
+  requireUsageAdmin: (...a: unknown[]) => mockRequireUsageAdmin(...a),
 }));
 
 const mockCreateBillingCsvJob = vi.fn();
@@ -66,15 +73,15 @@ const { BillingCsvJobInFlightErrorMock } = vi.hoisted(() => {
   return { BillingCsvJobInFlightErrorMock };
 });
 vi.mock('../server/storage/billing-csv-sync-status-storage', () => ({
-  createBillingCsvJob: (...a: any[]) => mockCreateBillingCsvJob(...a),
-  cancelInFlightBillingCsvJobs: (...a: any[]) => mockCancelInFlight(...a),
-  dismissBillingCsvJob: (...a: any[]) => mockDismissJob(...a),
+  createBillingCsvJob: (...a: unknown[]) => mockCreateBillingCsvJob(...a),
+  cancelInFlightBillingCsvJobs: (...a: unknown[]) => mockCancelInFlight(...a),
+  dismissBillingCsvJob: (...a: unknown[]) => mockDismissJob(...a),
   BillingCsvJobInFlightError: BillingCsvJobInFlightErrorMock,
 }));
 
 const mockRunIngester = vi.fn();
 vi.mock('../server/services/billing-csv-ingester', () => ({
-  runBillingCsvIngester: (...a: any[]) => mockRunIngester(...a),
+  runBillingCsvIngester: (...a: unknown[]) => mockRunIngester(...a),
 }));
 
 // Unused-but-imported deps in sync.post.ts need stubs too.
@@ -89,12 +96,10 @@ vi.mock('../server/storage/sync-storage', () => ({
   getFailedSyncsForScope: vi.fn(),
 }));
 
-import handler from '../server/api/admin/sync.post';
-
-function makeEvent(): any {
+function makeEvent(): H3Event {
   const headers = new Headers();
   headers.set('Authorization', 'Bearer test');
-  return { context: { headers }, node: { req: { url: '/api/admin/sync' } } };
+  return { context: { headers }, node: { req: { url: '/api/admin/sync' } } } as unknown as H3Event;
 }
 
 beforeEach(() => {
@@ -114,9 +119,7 @@ afterEach(() => {
 describe('sync.post — sync-billing-csv action', () => {
   it('returns 403 when caller is not a usage admin', async () => {
     mockRequireUsageAdmin.mockImplementation(() => {
-      const e: any = new Error('Forbidden');
-      e.statusCode = 403;
-      throw e;
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403 });
     });
     setBody({ action: 'sync-billing-csv' });
     await expect(handler(makeEvent())).rejects.toMatchObject({ statusCode: 500 });

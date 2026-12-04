@@ -12,45 +12,45 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { H3Event } from 'h3';
 
-vi.hoisted(() => {
-  (globalThis as any).defineEventHandler = (h: any) => h;
-  (globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-    const err: any = new Error(statusMessage);
-    err.statusCode = statusCode;
-    return err;
-  };
-  (globalThis as any).getQuery = () => (globalThis as any).__test_query || {};
-  (globalThis as any).useRuntimeConfig = () => (globalThis as any).__test_config || {};
+import handler from '../server/api/admin/sync-status.get';
+
+const state = vi.hoisted(() => {
+  const data = { query: {} as Record<string, string>, config: {} as Record<string, unknown> };
+  vi.stubGlobal('defineEventHandler', (handler: unknown) => handler);
+  vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+    Object.assign(new Error(statusMessage), { statusCode }));
+  vi.stubGlobal('getQuery', () => data.query);
+  vi.stubGlobal('useRuntimeConfig', () => data.config);
+  return data;
 });
 
-function setQuery(q: Record<string, string>) { (globalThis as any).__test_query = q; }
-function setConfig(c: Record<string, unknown>) { (globalThis as any).__test_config = c; }
+function setQuery(q: Record<string, string>) { state.query = q; }
+function setConfig(c: Record<string, unknown>) { state.config = c; }
 
 vi.mock('#app/nuxt', () => ({
-  useRuntimeConfig: () => (globalThis as any).__test_config || {},
-  defineNuxtPlugin: (h: any) => h,
+  useRuntimeConfig: () => state.config,
+  defineNuxtPlugin: (handler: unknown) => handler,
 }));
 
 const mockGetSyncStats = vi.fn();
 const mockGetPending = vi.fn();
 const mockGetFailed = vi.fn();
 vi.mock('../server/services/sync-service', () => ({
-  getSyncStats: (...a: any[]) => mockGetSyncStats(...a),
+  getSyncStats: (...a: unknown[]) => mockGetSyncStats(...a),
 }));
 vi.mock('../server/storage/sync-storage', () => ({
-  getPendingSyncs: (...a: any[]) => mockGetPending(...a),
-  getFailedSyncs: (...a: any[]) => mockGetFailed(...a),
+  getPendingSyncs: (...a: unknown[]) => mockGetPending(...a),
+  getFailedSyncs: (...a: unknown[]) => mockGetFailed(...a),
 }));
 
 const mockGetInFlight = vi.fn();
 const mockListRecent = vi.fn();
 vi.mock('../server/storage/billing-csv-sync-status-storage', () => ({
-  getInFlightBillingCsvJob: (...a: any[]) => mockGetInFlight(...a),
-  listRecentBillingCsvJobs: (...a: any[]) => mockListRecent(...a),
+  getInFlightBillingCsvJob: (...a: unknown[]) => mockGetInFlight(...a),
+  listRecentBillingCsvJobs: (...a: unknown[]) => mockListRecent(...a),
 }));
-
-import handler from '../server/api/admin/sync-status.get';
 
 describe('GET /api/admin/sync-status — billingCsv presence', () => {
   beforeEach(() => {
@@ -65,7 +65,7 @@ describe('GET /api/admin/sync-status — billingCsv presence', () => {
 
   it('includes billingCsv on the SCOPED branch (scope + githubOrg)', async () => {
     setQuery({ scope: 'organization', githubOrg: 'cody-test-org' });
-    const res = await handler({} as any);
+    const res = await handler({} as H3Event);
 
     // Regression assertion: this was the bug — billingCsv was undefined
     // because the scoped branch returned early without it.
@@ -80,7 +80,7 @@ describe('GET /api/admin/sync-status — billingCsv presence', () => {
 
   it('includes billingCsv on the GLOBAL branch (no scope)', async () => {
     setQuery({});
-    const res = await handler({} as any);
+    const res = await handler({} as H3Event);
 
     expect(res.billingCsv).toEqual({ inFlight: null, recent: [] });
     expect(res.pending).toBe(0);
@@ -90,7 +90,7 @@ describe('GET /api/admin/sync-status — billingCsv presence', () => {
   it('returns billingCsv=null when NUXT_BILLING_ENTERPRISE is unset', async () => {
     setConfig({ billingEnterprise: '' });
     setQuery({ scope: 'enterprise', githubEnt: 'octo-ent' });
-    const res = await handler({} as any);
+    const res = await handler({} as H3Event);
 
     expect(res.billingCsv).toBeNull();
     expect(mockGetInFlight).not.toHaveBeenCalled();

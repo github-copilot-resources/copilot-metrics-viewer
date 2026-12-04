@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { H3Event } from 'h3';
 import { isUserAuthorized } from '../server/utils/authorization';
 import { requireUsageAdmin } from '../server/utils/usage-admin';
 import myUsageHandler from '../server/api/my-usage.get';
@@ -11,17 +12,20 @@ import billingByUserHandler from '../server/api/billing-credits-by-user.get';
 import { fetchLatestUserReport } from '../server/services/github-copilot-usage-api';
 
 
-vi.hoisted(() => {
-  (globalThis as any).useRuntimeConfig = () => (globalThis as any).__test_config || {};
-  (globalThis as any).getUserSession = async () => (globalThis as any).__test_session || null;
-  (globalThis as any).defineEventHandler = (h: any) => h;
-  (globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-    const err: any = new Error(statusMessage);
-    err.statusCode = statusCode;
-    return err;
+const state = vi.hoisted(() => {
+  const data = {
+    config: {} as Record<string, unknown>,
+    session: null as unknown,
+    query: {} as Record<string, string>,
+    fetch: vi.fn(),
   };
-  (globalThis as any).getQuery = () => (globalThis as any).__test_query || {};
-  (globalThis as any).$fetch = vi.fn();
+  vi.stubGlobal('useRuntimeConfig', () => data.config);
+  vi.stubGlobal('getUserSession', async () => data.session || null);
+  vi.stubGlobal('defineEventHandler', (handler: unknown) => handler);
+  vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+    Object.assign(new Error(statusMessage), { statusCode }));
+  vi.stubGlobal('getQuery', () => data.query);
+  vi.stubGlobal('$fetch', data.fetch);
   const globals = globalThis as unknown as Record<string, unknown>;
   globals.setHeader = vi.fn();
   globals.setResponseHeader = vi.fn();
@@ -30,6 +34,7 @@ vi.hoisted(() => {
   for (const provider of ['GitHub', 'Google', 'Auth0', 'Keycloak', 'Microsoft']) {
     globals[`defineOAuth${provider}EventHandler`] = (options: unknown) => options;
   }
+  return data;
 });
 
 const { mockEmitAuditEvent, mockTeamGate } = vi.hoisted(() => ({
@@ -44,8 +49,8 @@ vi.mock('../server/utils/audit', () => ({
 }));
 
 vi.mock('#app/nuxt', () => ({
-  useRuntimeConfig: () => (globalThis as any).__test_config || {},
-  defineNuxtPlugin: (h: any) => h,
+  useRuntimeConfig: () => state.config,
+  defineNuxtPlugin: (handler: unknown) => handler,
 }));
 
 vi.mock('../server/services/github-copilot-usage-api', async () => ({
@@ -68,22 +73,22 @@ vi.mock('../server/storage/db', () => ({
 vi.mock('../server/storage/db-config', () => ({ isDbConfigured: () => false }));
 
 
-const fetchMock = globalThis.$fetch as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = state.fetch;
 
 function setConfig(config: Record<string, unknown>) {
-  (globalThis as any).__test_config = config;
+  state.config = config;
 }
 
 function setSession(session: unknown) {
-  (globalThis as any).__test_session = session;
+  state.session = session;
 }
 
 function setQuery(query: Record<string, string>) {
-  (globalThis as any).__test_query = query;
+  state.query = query;
 }
 
 function makeEvent() {
-  return { context: { headers: new Headers({ authorization: 'token test' }) } } as any;
+  return { context: { headers: new Headers({ authorization: 'token test' }) } } as unknown as H3Event;
 }
 
 beforeEach(() => {

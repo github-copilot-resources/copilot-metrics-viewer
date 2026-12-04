@@ -66,7 +66,7 @@ function buildAppJwt(appId: string, privateKey: string): string {
     return signJWT({ iss: appId, iat: now - 10, exp: now + 600 }, privateKey)
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
-    throw new Error(`Failed to sign GitHub App JWT: ${msg}. Check NUXT_GITHUB_APP_PRIVATE_KEY is a valid PEM-encoded RSA private key.`)
+    throw new Error(`Failed to sign GitHub App JWT: ${msg}. Check NUXT_GITHUB_APP_PRIVATE_KEY is a valid PEM-encoded RSA private key.`, { cause: err })
   }
 }
 

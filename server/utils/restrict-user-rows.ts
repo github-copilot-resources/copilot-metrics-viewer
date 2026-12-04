@@ -110,7 +110,7 @@ async function resolveDecisionInputs(
     return { isMocked: true, authConfigured: false, isAdmin: false, sessionLogin: null }
   }
 
-  let authConfigured = false
+  let authConfigured: boolean
   try {
     const config = useRuntimeConfig(event)
     const pub = config.public as Record<string, unknown>
@@ -126,7 +126,7 @@ async function resolveDecisionInputs(
     return { isMocked: false, authConfigured: false, isAdmin: false, sessionLogin: null }
   }
 
-  let isAdmin = false
+  let isAdmin: boolean
   try {
     isAdmin = await isUsageAdminForEvent(event)
   } catch {
@@ -134,7 +134,7 @@ async function resolveDecisionInputs(
     isAdmin = false
   }
 
-  let sessionLogin: string | null = null
+  let sessionLogin: string | null
   try {
     sessionLogin = await getSessionLoginForFilter(event)
   } catch {

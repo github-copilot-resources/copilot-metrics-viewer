@@ -139,7 +139,7 @@ test.describe('Z-index stacking order', () => {
     expect(chatBox).toBeTruthy()
 
     // Check that the center of the chat is owned by the chat, not the table
-    const topElement = await page.evaluate(({ x, y }: { x: number, y: number }) => {
+    await page.evaluate(({ x, y }: { x: number, y: number }) => {
       const el = document.elementFromPoint(x, y)
       if (!el) return null
       let current: Element | null = el

@@ -343,12 +343,11 @@ import { useRoute } from 'vue-router';
 import { Line as LineChart, Bar as BarChart, Doughnut } from 'vue-chartjs';
 import {
     Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement,
-    ArcElement, Title, Tooltip, Legend
+    ArcElement, Title, Tooltip, Legend, Filler, type ChartDataset, type TooltipItem
 } from 'chart.js';
 
 import { PALETTE, weekendPlugin, gradientFillPlugin, makeLineOptions } from '@/utils/chartPlugins';
 
-import { Filler } from 'chart.js';
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Title, Tooltip, Legend, Filler);
 
 interface ModelData {
@@ -394,9 +393,9 @@ interface GitHubStats {
     hasReportData: boolean;
     allModels: string[];
     allFeatures: string[];
-    modelFeatureTable: any[];
-    featureSummary: any[];
-    modelSummary: any[];
+    modelFeatureTable: { model: string; feature: string; interactions: number; codeGenerations: number; codeAcceptances: number; locAdded: number; locDeleted: number }[];
+    featureSummary: { feature: string; interactions: number; codeGenerations: number; locAdded: number }[];
+    modelSummary: { model: string; interactions: number; codeGenerations: number; locAdded: number }[];
     dailyActiveUsers: { day: string; daily: number; weekly: number; monthly: number }[];
     agentUsers: { day: string; monthlyAgentUsers: number; monthlyChatUsers: number }[];
 }
@@ -559,33 +558,33 @@ export default defineComponent({
 
         // Bar charts for model and feature summaries
         const modelBarChartData = computed(() => {
-            const rows = (stats.value.modelSummary || []).slice(0, 10).sort((a: any, b: any) => b.interactions - a.interactions);
+            const rows = (stats.value.modelSummary || []).slice(0, 10).sort((a, b) => b.interactions - a.interactions);
             return {
-                labels: rows.map((r: any) => r.model),
-                datasets: [{ label: 'Interactions', data: rows.map((r: any) => r.interactions), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
+                labels: rows.map(r => r.model),
+                datasets: [{ label: 'Interactions', data: rows.map(r => r.interactions), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
             };
         });
         const featureBarChartData = computed(() => {
-            const rows = (stats.value.featureSummary || []).slice(0, 10).sort((a: any, b: any) => b.interactions - a.interactions);
+            const rows = (stats.value.featureSummary || []).slice(0, 10).sort((a, b) => b.interactions - a.interactions);
             return {
-                labels: rows.map((r: any) => r.feature),
-                datasets: [{ label: 'Interactions', data: rows.map((r: any) => r.interactions), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
+                labels: rows.map(r => r.feature),
+                datasets: [{ label: 'Interactions', data: rows.map(r => r.interactions), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
             };
         });
         const horizBarOpts = { responsive: true, maintainAspectRatio: false, indexAxis: 'y' as const, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } };
 
         const locByFeatureBarData = computed(() => {
-            const rows = (stats.value.featureSummary || []).filter((r: any) => r.locAdded > 0).sort((a: any, b: any) => b.locAdded - a.locAdded).slice(0, 10);
+            const rows = (stats.value.featureSummary || []).filter(r => r.locAdded > 0).sort((a, b) => b.locAdded - a.locAdded).slice(0, 10);
             return {
-                labels: rows.map((r: any) => r.feature),
-                datasets: [{ label: 'Lines Added', data: rows.map((r: any) => r.locAdded), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
+                labels: rows.map(r => r.feature),
+                datasets: [{ label: 'Lines Added', data: rows.map(r => r.locAdded), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
             };
         });
         const locByModelBarData = computed(() => {
-            const rows = (stats.value.modelSummary || []).filter((r: any) => r.locAdded > 0).sort((a: any, b: any) => b.locAdded - a.locAdded).slice(0, 10);
+            const rows = (stats.value.modelSummary || []).filter(r => r.locAdded > 0).sort((a, b) => b.locAdded - a.locAdded).slice(0, 10);
             return {
-                labels: rows.map((r: any) => r.model),
-                datasets: [{ label: 'Lines Added', data: rows.map((r: any) => r.locAdded), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
+                labels: rows.map(r => r.model),
+                datasets: [{ label: 'Lines Added', data: rows.map(r => r.locAdded), backgroundColor: PALETTE.slice(0, rows.length).map(p => p.bg), borderColor: PALETTE.slice(0, rows.length).map(p => p.border), borderWidth: 1 }]
             };
         });
 
@@ -604,19 +603,19 @@ export default defineComponent({
             chat_panel_edit_mode: 'Edit', chat_panel_plan_mode: 'Plan', chat_inline: 'Inline',
             pull_request: 'PR Summary', copilot_cli: 'CLI', plan_mode: 'Plan',
         };
-        const modelUsagePerDayChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-        const chatModelDonutData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-        const modelPerChatModeData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+        const modelUsagePerDayChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+        const chatModelDonutData = ref<{ labels: string[]; datasets: ChartDataset<'doughnut', number[]>[] }>({ labels: [], datasets: [] });
+        const modelPerChatModeData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
 
         const stackedAreaOptions = {
             responsive: true, maintainAspectRatio: false,
             scales: {
                 x: { stacked: true, ticks: { maxTicksLimit: 14 } },
-                y: { stacked: true, min: 0, max: 120, ticks: { callback: (v: any) => v + '%' } },
+                y: { stacked: true, min: 0, max: 120, ticks: { callback: (v: string | number) => v + '%' } },
             },
             plugins: {
                 legend: { position: 'bottom' as const },
-                tooltip: { callbacks: { label: (ctx: any) => `${ctx.dataset.label}: ${ctx.raw?.toFixed(1)}%` } },
+                tooltip: { callbacks: { label: (ctx: TooltipItem<'line'>) => `${ctx.dataset.label}: ${(ctx.raw as number | undefined)?.toFixed(1)}%` } },
             },
         };
         const donutOptions = {

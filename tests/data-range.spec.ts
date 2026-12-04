@@ -8,28 +8,26 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import type { H3Event } from 'h3'
 
 // ── Nitro global stubs ───────────────────────────────────────────────────────
-;(globalThis as any).defineEventHandler = (h: any) => h
-;(globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-  const err: any = new Error(statusMessage)
-  err.statusCode = statusCode
-  return err
-}
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+  Object.assign(new Error(statusMessage), { statusCode }))
 let _query: Record<string, string> = {}
-;(globalThis as any).getQuery = () => _query
+vi.stubGlobal('getQuery', () => _query)
 function setQuery(q: Record<string, string>) { _query = q }
 
 // ── Storage mock ─────────────────────────────────────────────────────────────
 const mockPoolQuery = vi.fn()
 vi.mock('../server/storage/db', () => ({
-  getPool: () => ({ query: (...args: any[]) => mockPoolQuery(...args) }),
+  getPool: () => ({ query: (...args: unknown[]) => mockPoolQuery(...args) }),
   isDbConfigured: () => !!process.env.DATABASE_URL,
 }))
 
 /** Build an empty H3-style event (the handler does not read it directly). */
 function makeEvent() {
-  return { context: { headers: new Headers() }, node: { req: { url: '/api/data-range' } } }
+  return { context: { headers: new Headers() }, node: { req: { url: '/api/data-range' } } } as unknown as H3Event
 }
 
 const ORIG_DBURL = process.env.DATABASE_URL
@@ -54,7 +52,7 @@ describe('/api/data-range handler', () => {
     setQuery({ scope: 'organization', githubOrg: 'test-org', isDataMocked: 'true' })
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result.mode).toBe('mock')
     expect(result.earliest).toMatch(/^\d{4}-\d{2}-\d{2}$/)
@@ -69,7 +67,7 @@ describe('/api/data-range handler', () => {
     mockPoolQuery.mockResolvedValue({ rows: [{ earliest: null, latest: null }] })
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result.mode).toBe('live')
     const now = new Date()
@@ -89,7 +87,7 @@ describe('/api/data-range handler', () => {
     })
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result).toEqual({ earliest: '2026-01-15', latest: today, mode: 'historical' })
   })
@@ -104,7 +102,7 @@ describe('/api/data-range handler', () => {
     })
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result).toEqual({ earliest: '2026-01-15', latest: today, mode: 'historical' })
     expect(mockPoolQuery).toHaveBeenCalledTimes(1)
@@ -123,7 +121,7 @@ describe('/api/data-range handler', () => {
     })
 
     const { default: handler } = await import('../server/api/data-range')
-    await handler(makeEvent() as any)
+    await handler(makeEvent())
 
     const [, params] = mockPoolQuery.mock.calls[0]!
     expect(params).toEqual(['organization', 'test-org'])
@@ -134,7 +132,7 @@ describe('/api/data-range handler', () => {
     mockPoolQuery.mockResolvedValue({ rows: [{ earliest: null, latest: null }] })
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result.mode).toBe('live')
     expect(result.earliest).toMatch(/^\d{4}-\d{2}-\d{2}$/)
@@ -146,7 +144,7 @@ describe('/api/data-range handler', () => {
     mockPoolQuery.mockRejectedValue(new Error('connection refused'))
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result.mode).toBe('live')
   })
@@ -167,7 +165,7 @@ describe('/api/data-range handler', () => {
     })
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
     expect(result.mode).toBe('historical')
@@ -186,7 +184,7 @@ describe('/api/data-range handler', () => {
     })
 
     const { default: handler } = await import('../server/api/data-range')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result.mode).toBe('historical')
     expect(result.latest).toBe(today)

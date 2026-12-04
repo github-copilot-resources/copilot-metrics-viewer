@@ -1,6 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 
+import { listAppInstallations } from '../server/modules/github-app-auth'
+
 const mockFetch = vi.hoisted(() => {
   const fetch = vi.fn()
   ;(globalThis as { $fetch?: unknown }).$fetch = fetch
@@ -8,8 +10,6 @@ const mockFetch = vi.hoisted(() => {
 })
 
 vi.mock('ofetch', () => ({ $fetch: mockFetch }))
-
-import { listAppInstallations } from '../server/modules/github-app-auth'
 
 describe('listAppInstallations', () => {
   it('uses an enterprise account slug when its installation has no login', async () => {

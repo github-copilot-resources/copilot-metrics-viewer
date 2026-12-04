@@ -1,6 +1,7 @@
 /**
  * Shared Chart.js plugins and constants used across dashboard components.
  */
+import type { Chart, ChartOptions } from 'chart.js';
 
 export const PALETTE = [
   { bg: 'rgba(54, 162, 235, 0.75)',  border: 'rgb(54, 162, 235)'  },
@@ -20,10 +21,10 @@ export const PIE_COLORS = [
 /** Shades weekend (Sat/Sun) columns on any date-labelled chart. */
 export const weekendPlugin = {
   id: 'weekendHighlight',
-  beforeDraw(chart: any) {
+  beforeDraw(chart: Chart) {
     const { ctx, chartArea, scales } = chart;
     if (!chartArea || !scales.x) return;
-    const labels: string[] = chart.data.labels ?? [];
+    const labels = chart.data.labels ?? [];
     const xScale = scales.x;
     const bw = labels.length > 1 ? (xScale.getPixelForValue(1) - xScale.getPixelForValue(0)) : 20;
     ctx.save();
@@ -42,11 +43,11 @@ export const weekendPlugin = {
 /** Replaces flat rgba backgrounds with a top-to-bottom gradient for Line charts with fill:true. */
 export const gradientFillPlugin = {
   id: 'gradientFill',
-  beforeDatasetsUpdate(chart: any) {
+  beforeDatasetsUpdate(chart: Chart) {
     const { ctx, chartArea } = chart;
     if (!chartArea) return;
-    chart.data.datasets.forEach((dataset: any) => {
-      if (!dataset.fill || !dataset.borderColor || typeof dataset.borderColor !== 'string') return;
+    chart.data.datasets.forEach(dataset => {
+      if (!('fill' in dataset) || !dataset.fill || !dataset.borderColor || typeof dataset.borderColor !== 'string') return;
       const bc: string = dataset.borderColor;
       const withAlpha = (c: string, a: number) =>
         c.startsWith('rgb(') ? c.replace('rgb(', 'rgba(').replace(')', `, ${a})`) : c;
@@ -60,7 +61,7 @@ export const gradientFillPlugin = {
 
 /** Base options for a responsive time-series chart (maintainAspectRatio: false).
  *  Callers may pass partial `scales` — they are deep-merged so x-axis defaults are preserved. */
-export function makeLineOptions(extra: Record<string, any> = {}) {
+export function makeLineOptions(extra: ChartOptions<'line'> = {}) {
   const base = {
     responsive: true,
     maintainAspectRatio: false,
@@ -89,7 +90,7 @@ export function makeLineOptions(extra: Record<string, any> = {}) {
 }
 
 /** Base options for a responsive bar chart (maintainAspectRatio: false). */
-export function makeBarOptions(extra: Record<string, any> = {}) {
+export function makeBarOptions(extra: ChartOptions<'bar'> = {}) {
   const base = {
     responsive: true,
     maintainAspectRatio: false,

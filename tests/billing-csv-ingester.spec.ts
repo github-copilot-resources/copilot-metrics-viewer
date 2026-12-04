@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runBillingCsvIngester, chunkDateRange } from '../server/services/billing-csv-ingester';
 
 // ---- mock storage modules -------------------------------------------------
 
@@ -15,16 +16,16 @@ const mockGetJob = vi.fn();
 const mockUpdateJob = vi.fn();
 const mockCreateJob = vi.fn();
 vi.mock('../server/storage/billing-csv-sync-status-storage', () => ({
-  getBillingCsvJob: (...a: any[]) => mockGetJob(...a),
-  updateBillingCsvJob: (...a: any[]) => mockUpdateJob(...a),
-  createBillingCsvJob: (...a: any[]) => mockCreateJob(...a),
+  getBillingCsvJob: (...a: unknown[]) => mockGetJob(...a),
+  updateBillingCsvJob: (...a: unknown[]) => mockUpdateJob(...a),
+  createBillingCsvJob: (...a: unknown[]) => mockCreateJob(...a),
 }));
 
 const mockUpsert = vi.fn();
 const mockDeleteRange = vi.fn();
 vi.mock('../server/storage/billing-credit-usage-storage', () => ({
-  upsertBillingCreditRows: (...a: any[]) => mockUpsert(...a),
-  deleteBillingCreditRowsForRange: (...a: any[]) => mockDeleteRange(...a),
+  upsertBillingCreditRows: (...a: unknown[]) => mockUpsert(...a),
+  deleteBillingCreditRowsForRange: (...a: unknown[]) => mockDeleteRange(...a),
 }));
 
 // Fake pg client/pool so transactional() doesn't try a real connection.
@@ -40,24 +41,22 @@ vi.mock('../server/services/billing-credit-reader', async () => {
   );
   return {
     ...actual,
-    findBillingCsvGaps: (...a: any[]) => mockFindGaps(...a),
+    findBillingCsvGaps: (...a: unknown[]) => mockFindGaps(...a),
   };
 });
 
 // ---- $fetch mock ---------------------------------------------------------
 
-interface FetchCall { url: string; opts: any }
+interface FetchOptions { method: string; headers: Record<string, string>; body: { start_date: string; end_date: string } }
+interface FetchCall { url: string; opts: FetchOptions }
 const fetchCalls: FetchCall[] = [];
-let fetchImpl: (url: string, opts: any) => Promise<any> = async () => {
+let fetchImpl: (url: string, opts: FetchOptions) => Promise<unknown> = async () => {
   throw new Error('fetchImpl not configured');
 };
-(globalThis as any).$fetch = (url: string, opts: any) => {
+vi.stubGlobal('$fetch', (url: string, opts: FetchOptions) => {
   fetchCalls.push({ url, opts });
   return fetchImpl(url, opts);
-};
-
-// Import AFTER mocks installed.
-import { runBillingCsvIngester, chunkDateRange } from '../server/services/billing-csv-ingester';
+});
 
 beforeEach(() => {
   fetchCalls.length = 0;
@@ -177,7 +176,7 @@ describe('runBillingCsvIngester — happy path', () => {
       sku: 'copilot_ai_credit',
     });
     // status transitions: processing → completed (with intermediate progress writes)
-    const statuses = mockUpdateJob.mock.calls.map(c => (c[1] as any).status).filter(Boolean);
+    const statuses = mockUpdateJob.mock.calls.map(c => (c[1] as { status?: string }).status).filter(Boolean);
     expect(statuses[0]).toBe('processing');
     expect(statuses[statuses.length - 1]).toBe('completed');
   });

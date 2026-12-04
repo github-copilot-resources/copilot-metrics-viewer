@@ -120,7 +120,7 @@
             <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">Seat Count History</v-card-title>
             <v-card-subtitle class="px-4 pb-2">Daily snapshots collected by the sync job</v-card-subtitle>
             <v-card-text>
-              <Line :data="historyChartData" :options="historyChartOptions" />
+              <LineChart :data="historyChartData" :options="historyChartOptions" />
             </v-card-text>
           </v-card>
         </v-col>
@@ -188,7 +188,7 @@ import type { SeatsSummary } from '#shared/utils/anonymous-kpis';
 import type { Seat } from '@/model/Seat';
 import type { SeatHistoryEntry } from '../../server/storage/seats-storage';
 import { convertSeatPageToCSV, downloadCSV } from '@/utils/csvExport';
-import { Line } from 'vue-chartjs';
+import { Line as LineChart } from 'vue-chartjs';
 import {
   Chart as ChartJS,
   ArcElement,
@@ -216,7 +216,7 @@ ChartJS.register(
 
 export default defineComponent({
   name: 'SeatsAnalysisViewer',
-  components: { Line },
+  components: { LineChart },
   props: {
     summary: {
       type: Object as PropType<SeatsSummary | null>,

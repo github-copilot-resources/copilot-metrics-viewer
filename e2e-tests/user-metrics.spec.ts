@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { DashboardPage } from './pages/DashboardPage';
-import { UserMetricsTab } from './pages/UserMetricsTab';
 
 const tag = { tag: ['@org', '@user-metrics'] };
 

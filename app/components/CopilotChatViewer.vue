@@ -104,7 +104,7 @@
               Chat interactions = user prompts · Code actions = apply / insert / copy from chat
             </div>
             <div style="height:240px">
-              <Line :data="interactionsChartData" :options="lineOptions" :plugins="[gradientFillPlugin, weekendPlugin]" />
+              <LineChart :data="interactionsChartData" :options="lineOptions" :plugins="[gradientFillPlugin, weekendPlugin]" />
             </div>
           </v-card>
         </v-col>
@@ -128,7 +128,7 @@
             <div class="text-subtitle-1 font-weight-medium mb-1">Daily Action Rate</div>
             <div class="text-caption text-medium-emphasis mb-3">Code actions ÷ chat interactions per day (%)</div>
             <div style="height:220px">
-              <Line :data="actionRateChartData" :options="pctOptions" :plugins="[gradientFillPlugin, weekendPlugin]" />
+              <LineChart :data="actionRateChartData" :options="pctOptions" :plugins="[gradientFillPlugin, weekendPlugin]" />
             </div>
           </v-card>
         </v-col>
@@ -140,7 +140,7 @@
 <script lang="ts">
 import { defineComponent, ref, computed, toRef, watchEffect } from 'vue';
 import type { Metrics } from '@/model/Metrics';
-import { Line, Bar } from 'vue-chartjs';
+import { Line as LineChart, Bar } from 'vue-chartjs';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -151,7 +151,8 @@ import {
   Title,
   Tooltip,
   Legend,
-  Filler
+  Filler,
+  type ChartDataset
 } from 'chart.js';
 import { weekendPlugin, gradientFillPlugin, PALETTE, formatCompact } from '@/utils/chartPlugins';
 
@@ -159,7 +160,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarEleme
 
 export default defineComponent({
   name: 'CopilotChatViewer',
-  components: { Line, Bar },
+  components: { LineChart, Bar },
   props: {
     metrics: {
       type: Object,
@@ -176,9 +177,9 @@ export default defineComponent({
     const cumulativeNumberTurns = ref(0);
     const cumulativeNumberAcceptances = ref(0);
 
-    const interactionsChartData = ref<any>({ labels: [], datasets: [] });
-    const activeUsersChartData = ref<any>({ labels: [], datasets: [] });
-    const actionRateChartData = ref<any>({ labels: [], datasets: [] });
+    const interactionsChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const activeUsersChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const actionRateChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
 
     const actionRate = computed(() => {
       if (cumulativeNumberTurns.value === 0) return '0.0';
@@ -274,7 +275,7 @@ export default defineComponent({
       maintainAspectRatio: false,
       scales: {
         x: { ticks: { maxTicksLimit: 14 } },
-        y: { beginAtZero: true, max: 120, ticks: { callback: (v: any) => v + '%' } },
+        y: { beginAtZero: true, max: 120, ticks: { callback: (v: string | number) => v + '%' } },
       },
       plugins: { legend: { position: 'bottom' as const } },
     };

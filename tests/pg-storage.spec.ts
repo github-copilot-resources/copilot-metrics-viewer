@@ -7,24 +7,12 @@
 import { describe, it, expect, beforeEach, beforeAll, vi } from 'vitest';
 import { newDb } from 'pg-mem';
 
-// Create in-memory PG and mock the db module before importing storage
-const memDb = newDb();
-const pool = memDb.adapters.createPg().Pool;
-const mockPool = new pool();
-
-vi.mock('../server/storage/db', () => ({
-  getPool: () => mockPool,
-  initSchema: vi.fn(),
-  closePool: vi.fn(),
-}));
-
-import { initSchema } from '../server/storage/db';
 import {
   saveMetrics, getMetrics, getReportData, getMetricsByDateRange,
   hasMetrics, deleteMetrics, countMetrics,
 } from '../server/storage/metrics-storage';
 import {
-  saveSyncStatus, getSyncStatus, createPendingSyncStatus,
+  getSyncStatus, createPendingSyncStatus,
   markSyncInProgress, markSyncCompleted, markSyncFailed,
   getPendingSyncs, getFailedSyncs,
 } from '../server/storage/sync-storage';
@@ -37,8 +25,20 @@ import {
 import {
   saveUserDayMetricsBatch, getUserDayMetricsByDateRange, hasUserDayMetricsForDate,
 } from '../server/storage/user-day-metrics-storage';
-import type { UserDayRecord } from '../server/services/github-copilot-usage-api';
+import type { ReportDayTotals, UserDayRecord } from '../server/services/github-copilot-usage-api';
 import type { CopilotMetrics } from '../app/model/Copilot_Metrics';
+import type { Seat } from '../app/model/Seat';
+
+// Create in-memory PG and mock the db module before importing storage
+const memDb = newDb();
+const pool = memDb.adapters.createPg().Pool;
+const mockPool = new pool();
+
+vi.mock('../server/storage/db', () => ({
+  getPool: () => mockPool,
+  initSchema: vi.fn(),
+  closePool: vi.fn(),
+}));
 
 // Run real schema SQL against pg-mem
 async function setupSchema() {
@@ -125,8 +125,8 @@ function mockMetrics(date: string): CopilotMetrics {
 }
 
 // Minimal ReportDayTotals fixture for hasMetrics (requires report_data IS NOT NULL)
-function mockReportData(date: string): any {
-  return { day: date, daily_active_users: 50, totals_by_ide: [], totals_by_feature: [] };
+function mockReportData(date: string): ReportDayTotals {
+  return { day: date, daily_active_users: 50, totals_by_ide: [], totals_by_feature: [] } as unknown as ReportDayTotals;
 }
 
 
@@ -169,7 +169,7 @@ describe('PostgreSQL Storage Layer', () => {
       const data = mockMetrics('2026-02-15');
       const reportData = { day: '2026-02-15', daily_active_users: 50, totals_by_ide: [] };
 
-      await saveMetrics('organization', 'test-org', '2026-02-15', data, undefined, reportData as any);
+      await saveMetrics('organization', 'test-org', '2026-02-15', data, undefined, reportData as unknown as ReportDayTotals);
 
       const result = await getReportData('organization', 'test-org', '2026-02-15');
       expect(result).not.toBeNull();
@@ -306,10 +306,10 @@ describe('PostgreSQL Storage Layer', () => {
     const mockSeats = [
       { login: 'user1', last_activity_at: '2026-02-15', created_at: '2026-01-01' },
       { login: 'user2', last_activity_at: '2026-02-14', created_at: '2026-01-01' },
-    ];
+    ] as unknown as Seat[];
 
     it('should save and retrieve seats', async () => {
-      await saveSeats('organization', 'test-org', '2026-02-15', mockSeats as any);
+      await saveSeats('organization', 'test-org', '2026-02-15', mockSeats);
 
       const result = await getSeats('organization', 'test-org', '2026-02-15');
       expect(result).not.toBeNull();
@@ -318,8 +318,8 @@ describe('PostgreSQL Storage Layer', () => {
     });
 
     it('should get latest seats snapshot', async () => {
-      await saveSeats('organization', 'test-org', '2026-02-14', [mockSeats[0]] as any);
-      await saveSeats('organization', 'test-org', '2026-02-15', mockSeats as any);
+      await saveSeats('organization', 'test-org', '2026-02-14', [mockSeats[0]!]);
+      await saveSeats('organization', 'test-org', '2026-02-15', mockSeats);
 
       const latest = await getLatestSeats('organization', 'test-org');
       expect(latest).toHaveLength(2);
@@ -327,7 +327,7 @@ describe('PostgreSQL Storage Layer', () => {
 
     it('should check seats existence', async () => {
       expect(await hasSeats('organization', 'test-org', '2026-02-15')).toBe(false);
-      await saveSeats('organization', 'test-org', '2026-02-15', mockSeats as any);
+      await saveSeats('organization', 'test-org', '2026-02-15', mockSeats);
       expect(await hasSeats('organization', 'test-org', '2026-02-15')).toBe(true);
     });
   });
@@ -335,11 +335,11 @@ describe('PostgreSQL Storage Layer', () => {
   // ── getSeatsHistorySummary ─────────────────────────────────────────────────
   describe('getSeatsHistorySummary', () => {
     const makeSeats = (activityDates: Array<string | null>) =>
-      activityDates.map((d, i) => ({ login: `user${i}`, last_activity_at: d }));
+      activityDates.map((d, i) => ({ login: `user${i}`, last_activity_at: d })) as unknown as Seat[];
 
     it('should return one entry per snapshot ordered by date', async () => {
-      await saveSeats('organization', 'test-org', '2026-02-14', makeSeats(['2026-02-14']) as any);
-      await saveSeats('organization', 'test-org', '2026-02-15', makeSeats(['2026-02-15', '2026-02-10']) as any);
+      await saveSeats('organization', 'test-org', '2026-02-14', makeSeats(['2026-02-14']));
+      await saveSeats('organization', 'test-org', '2026-02-15', makeSeats(['2026-02-15', '2026-02-10']));
 
       const history = await getSeatsHistorySummary('organization', 'test-org');
       expect(history).toHaveLength(2);
@@ -348,13 +348,13 @@ describe('PostgreSQL Storage Layer', () => {
     });
 
     it('should count total_seats correctly', async () => {
-      await saveSeats('organization', 'test-org', '2026-02-15', makeSeats([null, '2026-02-15', '2026-02-01']) as any);
+      await saveSeats('organization', 'test-org', '2026-02-15', makeSeats([null, '2026-02-15', '2026-02-01']));
       const [entry] = await getSeatsHistorySummary('organization', 'test-org');
       expect(entry!.total_seats).toBe(3);
     });
 
     it('should count never_active seats', async () => {
-      await saveSeats('organization', 'test-org', '2026-02-15', makeSeats([null, null, '2026-02-15']) as any);
+      await saveSeats('organization', 'test-org', '2026-02-15', makeSeats([null, null, '2026-02-15']));
       const [entry] = await getSeatsHistorySummary('organization', 'test-org');
       expect(entry!.never_active).toBe(2);
     });
@@ -366,7 +366,7 @@ describe('PostgreSQL Storage Layer', () => {
         '2026-02-25T00:00:00Z', // <7 days before snapshot → active
         null,                    // never active → also counted
       ]);
-      await saveSeats('organization', 'test-org', '2026-03-01', seats as any);
+      await saveSeats('organization', 'test-org', '2026-03-01', seats);
       const [entry] = await getSeatsHistorySummary('organization', 'test-org');
       expect(entry!.inactive_7d).toBe(2);  // user0 + null user
     });

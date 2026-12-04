@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { generateMockReport, isMockMode } from '../server/services/github-copilot-usage-api-mock';
 
 // Intercept createRequire from node:module BEFORE the mock module is imported.
 // This simulates the sync-container scenario where public/mock-data/ files are absent.
@@ -32,9 +33,6 @@ vi.mock('node:module', async (importOriginal) => {
     },
   };
 });
-
-// Import AFTER mock is registered so createRequire is already intercepted
-import { generateMockReport, isMockMode } from '../server/services/github-copilot-usage-api-mock';
 
 describe('Mock data loading resilience (sync-service scenario)', () => {
   it('generateMockReport returns a valid OrgReport even when JSON files are missing', () => {
