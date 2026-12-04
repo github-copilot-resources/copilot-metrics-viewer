@@ -21,7 +21,7 @@ test('non-admin sees only the opt-in aggregate monthly summary', async ({ page }
   expect(forbidden).toEqual([]);
 });
 
-test('admin model filter checks the full stored roster before paging', async ({ page }) => {
+test('admin model filter checks the live roster before paging', async ({ page }) => {
   const requests: string[] = [];
   const users = Array.from({ length: 40 }, (_, i) => `synthetic-user-${String(i).padStart(2, '0')}`);
   const makeItem = (model: string, user?: string) => ({
@@ -53,6 +53,39 @@ test('admin model filter checks the full stored roster before paging', async ({ 
   await expect(table).toContainText('1-2 of 2');
   expect(requests.length).toBeGreaterThan(0);
   expect(requests.every(model => model === 'model-b')).toBe(true);
+});
+
+test('admin model filter reloads the stored page and resets it when cleared', async ({ page }) => {
+  const seen: string[] = [];
+  const item = (model: string) => ({
+    product: 'copilot', sku: 'credits', model, unitType: 'credits', pricePerUnit: 1,
+    grossQuantity: 1, discountQuantity: 0, netQuantity: 1, grossAmount: 1, discountAmount: 0, netAmount: 1,
+  });
+  await page.route('**/api/auth/usage-admin', route => route.fulfill({ json: { isUsageAdmin: true, billingEnabled: true } }));
+  await page.route('**/api/billing-credits?*', route => route.fulfill({
+    headers: { 'x-data-source': 'db' }, json: { timePeriod: { year: 2026, month: 6 }, usageItems: [item('model-a'), item('model-b')] },
+  }));
+  await page.route('**/api/billing-user-page?*', route => {
+    const model = new URL(route.request().url()).searchParams.get('model');
+    seen.push(model || '');
+    return route.fulfill({ json: {
+      available: true, total: 1, topTokenUsers: [], lastImportAt: null,
+      window: { startDate: '2026-06-01', endDate: '2026-06-30' },
+      rows: [{ user: model === 'model-b' ? 'model-b-user' : 'all-models-user', credits: 1, grossAmount: 1, netAmount: 1, models: 1, tokens: 0 }],
+    } });
+  });
+  await page.goto('/orgs/synthetic-org?mock=true');
+  await page.getByRole('tab', { name: 'billing', exact: true }).click();
+  const table = page.locator('.v-card').filter({ has: page.locator('.v-card-title').filter({ hasText: 'Per-user breakdown' }) }).last();
+  await expect(table).toContainText('all-models-user');
+  await page.getByTestId('billing-model-filter').click();
+  await page.getByRole('option', { name: 'model-b' }).click();
+  await expect(table).toContainText('model-b-user');
+  await expect(table).not.toContainText('all-models-user');
+  expect(seen).toContain('model-b');
+  await page.getByTestId('billing-model-filter').getByRole('button', { name: 'Clear Billing model filter' }).click();
+  await expect(table).toContainText('all-models-user');
+  expect(seen.at(-1)).toBe('');
 });
 
 test('non-admin can view a stored summary without a live billing token', async ({ page }) => {

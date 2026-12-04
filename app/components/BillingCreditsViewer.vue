@@ -78,7 +78,10 @@
           </div>
         </div>
       </div>
-      <v-autocomplete v-model="selectedModel" :items="modelOptions" label="Filter by model" clearable density="compact" variant="outlined" hide-details class="mt-3" data-testid="billing-model-filter" />
+      <v-autocomplete v-model="selectedModel" :items="modelOptions" label="Billing model filter" clearable density="compact" variant="outlined" hide-details class="mt-3" data-testid="billing-model-filter" />
+      <div class="text-caption text-medium-emphasis mt-1">
+        Filters billing totals, top spenders, per-user billing, and raw line items. CLI tokens and quota remain all-model.
+      </div>
     </v-card>
 
     <v-main class="p-2">
@@ -205,14 +208,14 @@
               <v-card-text>
                 <div class="text-caption">Monthly quota</div>
                 <div class="text-h5 font-weight-bold">{{ monthlyQuota.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}</div>
-                <div class="text-caption text-medium-emphasis mt-1">Enterprise AI credits · monthly</div>
+                <div class="text-caption text-medium-emphasis mt-1">Enterprise AI credits · monthly · all models</div>
               </v-card-text>
             </v-card>
             <v-card v-if="monthlyQuota && quotaUsedPercent != null" variant="tonal" color="cyan-darken-2" min-width="180">
               <v-card-text>
                 <div class="text-caption">Used % of quota</div>
                 <div class="text-h5 font-weight-bold">{{ quotaUsedPercent.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}%</div>
-                <div class="text-caption text-medium-emphasis mt-1">Gross AI credits · {{ rangeLabel }}</div>
+                <div class="text-caption text-medium-emphasis mt-1">Gross AI credits · {{ rangeLabel }} · all models</div>
               </v-card-text>
             </v-card>
             <v-card variant="tonal" color="green" min-width="180">
@@ -356,7 +359,7 @@
                 </v-card-text>
               </v-card>
             </v-col>
-            <v-col v-if="perUserRows.length > 0" cols="12" md="6">
+            <v-col v-if="perUserRows.length > 0 || topTokensChartData" cols="12" md="6">
               <v-card variant="outlined">
                 <v-card-title class="text-subtitle-1">
                   Top token users (CLI)
@@ -391,7 +394,7 @@
             <v-card-title class="text-subtitle-1">
               Per-user breakdown
               <span class="text-caption text-medium-emphasis ml-2">
-                ({{ storedAvailable ? perUserPageRows.length : loadedLoginsCount }} of {{ perUserTotal }} loaded)
+                ({{ storedAvailable || selectedModel ? perUserPageRows.length : loadedLoginsCount }} of {{ perUserTotal }} {{ selectedModel && !storedAvailable ? 'shown' : 'loaded' }})
                 <v-progress-circular
                   v-if="perUserLoading || storedPending" indeterminate size="14" width="2" class="ml-2"
                 />
@@ -400,7 +403,7 @@
             <v-card-subtitle class="text-caption text-medium-emphasis pb-2 text-wrap">
               <span class="text-error opacity-100 font-weight-bold" data-testid="billing-usage-window">
                 Usage: {{ (dateRangeDescription || (storedAvailable ? 'latest 28 stored days' : 'last 28 days')).trim() }}.
-                Tokens use this window, not the billing month.
+                Tokens include all models and use this window, not the billing month.
               </span>
               Billing: {{ storedAvailable ? storedPeriodLabel || rangeLabel : monthView ? selectedMonth : rangeLabel }}.
               <template v-if="storedAvailable">
@@ -676,12 +679,14 @@ export default defineComponent({
     const tableOptions = ref<TableOptions>({
       page: 1, itemsPerPage: 25, sortBy: [{ key: 'user', order: 'asc' }],
     });
+    const selectedModel = ref<string | null>(null);
     const stored = useBillingUserPage();
     const {
       available: storedAvailable, pending: storedPending, reason: storedReason,
     } = stored;
     const storedQuery = computed(() => ({
       ...billingQuery.value,
+      ...(selectedModel.value ? { model: selectedModel.value } : {}),
       ...(props.queryParams.since ? { usageSince: props.queryParams.since } : {}),
       ...(props.queryParams.until ? { usageUntil: props.queryParams.until } : {}),
     }));
@@ -711,7 +716,6 @@ export default defineComponent({
       reason: null,
     });
 
-    const selectedModel = ref<string | null>(null);
     watch(selectedModel, () => {
       billingGeneration++;
       billingByLogin.clear();
@@ -720,7 +724,8 @@ export default defineComponent({
       inFlightLogins.clear();
       perUserLoading.value = false;
       tableOptions.value = { ...tableOptions.value, page: 1 };
-      loadVisibleBillingPage();
+      if (storedAvailable.value === false) loadVisibleBillingPage();
+      else void stored.load(storedQuery.value, tableOptions.value);
     });
 
     const { data, pending, error } = await useFetch<BillingCreditsResponse>('/api/billing-credits', {

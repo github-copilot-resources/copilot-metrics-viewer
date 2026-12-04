@@ -11,6 +11,7 @@ import { parseBillingCsv } from '../server/services/billing-csv-parser';
 import { deleteBillingCreditRowsForRange, upsertBillingCreditRows } from '../server/storage/billing-credit-usage-storage';
 import { createBillingCsvJob, getBillingCsvJob } from '../server/storage/billing-csv-sync-status-storage';
 import { runBillingCsvIngester } from '../server/services/billing-csv-ingester';
+import { getStoredBillingUserPage } from '../server/services/billing-user-page';
 
 let container = '';
 const tokenColumns = ['input', 'output', 'cache_read', 'cache_write'] as const;
@@ -74,6 +75,35 @@ describe('monthly quota in real PostgreSQL', () => {
     });
     expect(tie.monthlyQuota).toBe(1900);
     await pool.query('TRUNCATE billing_credit_usage');
+  });
+});
+
+describe('model-filtered stored billing in real PostgreSQL', () => {
+  it('filters before pagination without filtering all-model token rankings', async () => {
+    await initSchema();
+    const pool = getPool();
+    await pool.query('TRUNCATE billing_credit_usage, user_day_metrics, billing_csv_sync_status');
+    await pool.query(`
+      INSERT INTO user_day_metrics(scope, identifier, user_login, metrics_date, data) VALUES
+      ('organization', 'test-org', 'alice', '2026-06-10', '{"totals_by_cli":{"token_usage":{"prompt_tokens_sum":30}}}'),
+      ('organization', 'test-org', 'bob', '2026-06-10', '{}');
+      INSERT INTO billing_credit_usage(enterprise, date, product, sku, username, organization, model, quantity, gross_amount, net_amount)
+      VALUES ('test-ent', '2026-06-10', 'copilot', 'credits', 'alice', 'test-org', 'model-a', 10, 10, 10),
+        ('test-ent', '2026-06-10', 'copilot', 'credits', 'bob', 'test-org', 'model-b', 5, 5, 5);
+    `);
+    const input = {
+      enterprise: 'test-ent', scope: 'organization' as const, identifier: 'test-org',
+      window: { startDate: '2026-06-01', endDate: '2026-06-30', timePeriod: { year: 2026, month: 6 } },
+      page: 1, limit: 10, sort: 'netAmount', order: 'desc' as const, aliases: {},
+    };
+    const result = await getStoredBillingUserPage({ ...input, model: 'model-b' });
+    expect(result).toMatchObject({
+      available: true, total: 1, rows: [{ user: 'bob', credits: 5 }],
+    });
+    expect(result.available && result.topTokenUsers[0]).toMatchObject({ user: 'alice', tokens: 30 });
+    expect(await getStoredBillingUserPage({ ...input, model: 'absent' }))
+      .toMatchObject({ available: true, total: 0, rows: [] });
+    await pool.query('TRUNCATE billing_credit_usage, user_day_metrics, billing_csv_sync_status');
   });
 });
 
