@@ -13,40 +13,43 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { H3Event } from 'h3';
 import attributionStress from '../public/mock-data/billing-credits-synthetic-attribution-stress.json';
 
-vi.hoisted(() => {
-  (globalThis as any).defineEventHandler = (h: any) => h;
-  (globalThis as any).createError = ({ statusCode, statusMessage, data }: { statusCode: number; statusMessage: string; data?: unknown }) => {
-    const err: any = new Error(statusMessage);
-    err.statusCode = statusCode;
-    err.data = data;
-    return err;
+import billingHandler from '../server/api/billing-credits.get';
+import byUserHandler from '../server/api/billing-credits-by-user.get';
+import topUsersHandler from '../server/api/billing-credits-top-users.get';
+import summaryHandler from '../server/api/billing-summary.get';
+import { requireUsageAdmin } from '../server/utils/usage-admin';
+
+const state = vi.hoisted(() => {
+  const data = {
+    query: {} as Record<string, string | undefined>,
+    config: {} as Record<string, unknown>,
+    headers: {} as Record<string, string>,
+    fetch: vi.fn(),
   };
-  (globalThis as any).getQuery = () => (globalThis as any).__test_query || {};
-  (globalThis as any).useRuntimeConfig = () => (globalThis as any).__test_config || {};
-  (globalThis as any).setResponseHeader = (_e: unknown, k: string, v: string) => {
-    const h = (globalThis as any).__test_response_headers || {};
-    h[k] = v;
-    (globalThis as any).__test_response_headers = h;
-  };
-  Object.assign(globalThis, { removeResponseHeader: (_e: unknown, k: string) => {
-    const headers = Reflect.get(globalThis, '__test_response_headers') as Record<string, string> | undefined;
-    if (headers) delete headers[k];
-  } });
-  (globalThis as any).$fetch = vi.fn();
+  vi.stubGlobal('defineEventHandler', (handler: unknown) => handler);
+  vi.stubGlobal('createError', ({ statusCode, statusMessage, data }: { statusCode: number; statusMessage: string; data?: unknown }) =>
+    Object.assign(new Error(statusMessage), { statusCode, data }));
+  vi.stubGlobal('getQuery', () => data.query);
+  vi.stubGlobal('useRuntimeConfig', () => data.config);
+  vi.stubGlobal('setResponseHeader', (_e: unknown, key: string, value: string) => { data.headers[key] = value; });
+  vi.stubGlobal('removeResponseHeader', (_e: unknown, key: string) => { Reflect.deleteProperty(data.headers, key); });
+  vi.stubGlobal('$fetch', data.fetch);
+  return data;
 });
 
-function setQuery(q: Record<string, string | undefined>) { (globalThis as any).__test_query = q; }
-function setConfig(c: Record<string, unknown>) { (globalThis as any).__test_config = c; }
+function setQuery(q: Record<string, string | undefined>) { state.query = q; }
+function setConfig(c: Record<string, unknown>) { state.config = c; }
 function getHeader(name: string): string | undefined {
-  return ((globalThis as any).__test_response_headers || {})[name];
+  return state.headers[name];
 }
-function resetHeaders() { (globalThis as any).__test_response_headers = {}; }
+function resetHeaders() { state.headers = {}; }
 
 vi.mock('#app/nuxt', () => ({
-  useRuntimeConfig: () => (globalThis as any).__test_config || {},
-  defineNuxtPlugin: (h: any) => h,
+  useRuntimeConfig: () => state.config,
+  defineNuxtPlugin: (handler: unknown) => handler,
 }));
 
 vi.mock('../server/utils/usage-admin', () => ({
@@ -67,19 +70,13 @@ vi.mock('../server/storage/db', () => ({
 }));
 vi.mock('../server/services/billing-credit-reader', async (importOriginal) => ({
   ...await importOriginal<typeof import('../server/services/billing-credit-reader')>(),
-  decideSource: (...a: any[]) => mockDecide(...a),
-  aggregateForBilling: (...a: any[]) => mockAggregate(...a),
-  aggregateForBillingByUser: (...a: any[]) => mockAggregateByUser(...a),
-  aggregateTopBillingUsers: (...a: any[]) => mockAggregateTopUsers(...a),
+  decideSource: (...a: unknown[]) => mockDecide(...a),
+  aggregateForBilling: (...a: unknown[]) => mockAggregate(...a),
+  aggregateForBillingByUser: (...a: unknown[]) => mockAggregateByUser(...a),
+  aggregateTopBillingUsers: (...a: unknown[]) => mockAggregateTopUsers(...a),
 }));
 
-import billingHandler from '../server/api/billing-credits.get';
-import byUserHandler from '../server/api/billing-credits-by-user.get';
-import topUsersHandler from '../server/api/billing-credits-top-users.get';
-import summaryHandler from '../server/api/billing-summary.get';
-import { requireUsageAdmin } from '../server/utils/usage-admin';
-
-const fetchMock = globalThis.$fetch as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = state.fetch;
 
 beforeEach(() => {
   delete process.env.NUXT_BILLING_USER_ALIASES;
@@ -226,12 +223,12 @@ describe('GET /api/billing-credits — DB-first branch', () => {
       }],
     });
 
-    const result = await billingHandler({} as any);
+    const result = await billingHandler({} as H3Event);
 
     expect(mockDecide).toHaveBeenCalledWith('ent-x', '2026-06-01', '2026-06-30');
     expect(mockAggregate).toHaveBeenCalled();
     // Critically: live $fetch must NOT have fired.
-    expect(((globalThis as any).$fetch as any).mock.calls).toHaveLength(0);
+    expect(fetchMock.mock.calls).toHaveLength(0);
     expect(result.usageItems).toHaveLength(1);
     expect(getHeader('X-Data-Source')).toBe('db');
     expect(getHeader('X-Data-Source-Synced-At')).toBe('2026-06-27T10:00:00.000Z');
@@ -243,7 +240,7 @@ describe('GET /api/billing-credits — DB-first branch', () => {
     mockDecide.mockResolvedValueOnce({ source: 'db', reason: 'ok', lastIngestAt: null, jobId: 1 });
     mockAggregate.mockResolvedValueOnce({ timePeriod: {}, enterprise: 'ent-x', usageItems: [] });
 
-    await billingHandler({} as any);
+    await billingHandler({} as H3Event);
 
     const callArgs = mockAggregate.mock.calls[0]!;
     expect(callArgs[2]).toMatchObject({ user: 'alice', model: 'gpt-4o' });
@@ -254,16 +251,16 @@ describe('GET /api/billing-credits — DB-first branch', () => {
     mockDecide.mockResolvedValueOnce({
       source: 'live', reason: 'no completed ingest job covers window', lastIngestAt: null, jobId: null,
     });
-    ((globalThis as any).$fetch as any).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       timePeriod: { year: 2026, month: 6 },
       enterprise: 'ent-x',
       usageItems: [],
     });
 
-    const result = await billingHandler({} as any);
+    const result = await billingHandler({} as H3Event);
 
     expect(mockAggregate).not.toHaveBeenCalled();
-    expect(((globalThis as any).$fetch as any).mock.calls).toHaveLength(1);
+    expect(fetchMock.mock.calls).toHaveLength(1);
     expect(result.usageItems).toEqual([]);
     expect(getHeader('X-Data-Source')).toBe('live');
     expect(getHeader('X-Data-Source-Reason')).toMatch(/no completed/);
@@ -272,13 +269,13 @@ describe('GET /api/billing-credits — DB-first branch', () => {
   it('does not attempt DB branch on org-scoped calls', async () => {
     setConfig({ billingEnterprise: '', githubBillingToken: 'tok' });
     setQuery({ scope: 'organization', githubOrg: 'org-y', year: '2026', month: '6' });
-    ((globalThis as any).$fetch as any).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       timePeriod: { year: 2026, month: 6 },
       organization: 'org-y',
       usageItems: [],
     });
 
-    await billingHandler({} as any);
+    await billingHandler({} as H3Event);
 
     expect(mockDecide).not.toHaveBeenCalled();
   });
@@ -293,15 +290,15 @@ describe('GET /api/billing-credits — DB-first branch', () => {
       lastIngestAt: null, jobId: null,
     });
 
-    let caught: any = null;
-    try { await billingHandler({} as any); } catch (e) { caught = e; }
+    let caught: unknown = null;
+    try { await billingHandler({} as H3Event); } catch (e) { caught = e; }
 
-    expect(caught).toBeTruthy();
-    expect(caught.statusCode).toBe(409);
-    expect(caught.data?.reason).toBe('range-requires-db');
-    expect(caught.message).toMatch(/2026-05-01.*2026-06-15/);
+    expect(caught).toMatchObject({
+      statusCode: 409, data: { reason: 'range-requires-db' },
+      message: expect.stringMatching(/2026-05-01.*2026-06-15/),
+    });
     // Live GitHub API MUST NOT be attempted for custom ranges.
-    expect(((globalThis as any).$fetch as any).mock.calls).toHaveLength(0);
+    expect(fetchMock.mock.calls).toHaveLength(0);
   });
 
   it('serves a since/until range from DB when covered', async () => {
@@ -316,7 +313,7 @@ describe('GET /api/billing-credits — DB-first branch', () => {
       timePeriod: {}, enterprise: 'ent-x', usageItems: [],
     });
 
-    await billingHandler({} as any);
+    await billingHandler({} as H3Event);
 
     expect(mockDecide).toHaveBeenCalledWith('ent-x', '2026-05-01', '2026-06-15');
     expect(mockAggregate).toHaveBeenCalled();
@@ -330,14 +327,12 @@ describe('GET /api/billing-credits — DB-first branch', () => {
       since: '2026-05-01', until: '2026-06-15',
     });
 
-    let caught: any = null;
-    try { await billingHandler({} as any); } catch (e) { caught = e; }
+    let caught: unknown = null;
+    try { await billingHandler({} as H3Event); } catch (e) { caught = e; }
 
-    expect(caught).toBeTruthy();
-    expect(caught.statusCode).toBe(409);
-    expect(caught.data?.reason).toBe('range-requires-db');
+    expect(caught).toMatchObject({ statusCode: 409, data: { reason: 'range-requires-db' } });
     expect(mockDecide).not.toHaveBeenCalled();
-    expect(((globalThis as any).$fetch as any).mock.calls).toHaveLength(0);
+    expect(fetchMock.mock.calls).toHaveLength(0);
   });
 });
 
@@ -358,13 +353,13 @@ describe('GET /api/billing-credits-by-user — DB-first branch', () => {
       ],
     });
 
-    const result = await byUserHandler({} as any);
+    const result = await byUserHandler({} as H3Event);
 
     expect(mockDecide).toHaveBeenCalledWith('ent-x', '2026-06-01', '2026-06-30');
     expect(mockAggregateByUser).toHaveBeenCalled();
     const args = mockAggregateByUser.mock.calls[0]!;
     expect(args[2]).toEqual(['alice', 'bob', 'unknown']);
-    expect(((globalThis as any).$fetch as any).mock.calls).toHaveLength(0);
+    expect(fetchMock.mock.calls).toHaveLength(0);
     expect(result.usageItems).toHaveLength(2);
     expect(result.missingStoredLogins).toEqual(['unknown']);
     expect(getHeader('X-Data-Source')).toBe('db');
@@ -373,7 +368,7 @@ describe('GET /api/billing-credits-by-user — DB-first branch', () => {
   it('falls through to fan-out when decideSource returns live', async () => {
     setQuery({ scope: 'enterprise', githubEnt: 'ent-x', year: '2026', month: '6', logins: 'alice' });
     mockDecide.mockResolvedValueOnce({ source: 'live', reason: 'not covered', lastIngestAt: null, jobId: null });
-    ((globalThis as any).$fetch as any).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       timePeriod: { year: 2026, month: 6 }, enterprise: 'ent-x',
       usageItems: [{
         product: 'copilot', sku: 'copilot_ai_credit', model: 'gpt-4o', unitType: 'credits',
@@ -382,10 +377,10 @@ describe('GET /api/billing-credits-by-user — DB-first branch', () => {
       }],
     });
 
-    const result = await byUserHandler({} as any);
+    const result = await byUserHandler({} as H3Event);
 
     expect(mockAggregateByUser).not.toHaveBeenCalled();
-    expect(((globalThis as any).$fetch as any).mock.calls).toHaveLength(1);
+    expect(fetchMock.mock.calls).toHaveLength(1);
     expect(result.usageItems[0]!.user).toBe('alice');
   });
 });
@@ -457,7 +452,7 @@ describe('GET /api/billing-credits-top-users — DB-only top-N branch', () => {
       ],
     });
 
-    const result = await topUsersHandler({} as any);
+    const result = await topUsersHandler({} as H3Event);
 
     expect(mockDecide).toHaveBeenCalledWith('ent-x', '2026-06-01', '2026-06-30');
     expect(mockAggregateTopUsers).toHaveBeenCalledWith('ent-x', {
@@ -475,12 +470,10 @@ describe('GET /api/billing-credits-top-users — DB-only top-N branch', () => {
       source: 'live', reason: 'no completed ingest job covers window', lastIngestAt: null, jobId: null,
     });
 
-    let caught: any = null;
-    try { await topUsersHandler({} as any); } catch (e) { caught = e; }
+    let caught: unknown = null;
+    try { await topUsersHandler({} as H3Event); } catch (e) { caught = e; }
 
-    expect(caught).toBeTruthy();
-    expect(caught.statusCode).toBe(409);
-    expect(caught.data?.reason).toBe('top-users-requires-db');
+    expect(caught).toMatchObject({ statusCode: 409, data: { reason: 'top-users-requires-db' } });
     expect(mockAggregateTopUsers).not.toHaveBeenCalled();
   });
 });

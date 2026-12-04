@@ -2,7 +2,7 @@
  * Tests for GitHub Copilot Usage Metrics API client
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { parseNDJSON, normalizeReportResponse, getGitHubApiBaseUrl, fetchLatestReport } from '../server/services/github-copilot-usage-api';
 import type { ReportDayTotals, OrgReport } from '../server/services/github-copilot-usage-api';
 import { generateMockReport, mockRequestDownloadLinks, mockRequestUserDownloadLinks } from '../server/services/github-copilot-usage-api-mock';

@@ -10,6 +10,21 @@ export interface TransitiveReportMember {
   userPrincipalName: string
 }
 
+interface GraphMember {
+  id?: string
+  mail?: string | null
+  userPrincipalName?: string
+}
+
+interface GraphMemberPage {
+  value: GraphMember[]
+  '@odata.nextLink'?: string
+}
+
+function hasMemberIdentity(member: GraphMember): member is GraphMember & { id: string; userPrincipalName: string } {
+  return Boolean(member.id && member.userPrincipalName)
+}
+
 /** Fetch a single user by UPN or object ID using a delegated token. */
 export async function getUserWithToken(token: string, upn: string): Promise<EntraUser | null> {
   try {
@@ -42,9 +57,9 @@ export async function getTransitiveReportsWithToken(
       `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(upn)}/transitiveReports/microsoft.graph.user?${MEMBER_SELECT}&$count=true`
     let pages = 0
     while (url && pages < MAX_PAGES) {
-      const res: { value: any[]; '@odata.nextLink'?: string } = await $fetch<{ value: any[]; '@odata.nextLink'?: string }>(url, { headers })
+      const res: GraphMemberPage = await $fetch<GraphMemberPage>(url, { headers })
       for (const m of res.value ?? []) {
-        if (m.id && m.userPrincipalName) {
+        if (hasMemberIdentity(m)) {
           results.push({ id: m.id, mail: m.mail ?? null, userPrincipalName: m.userPrincipalName })
         }
       }
@@ -52,9 +67,10 @@ export async function getTransitiveReportsWithToken(
       pages++
     }
     return results
-  } catch (err: any) {
-    const status: number = err?.status ?? err?.statusCode ?? 0
-    const code: string = err?.data?.error?.code ?? ''
+  } catch (err: unknown) {
+    const graphError = err as { status?: number; statusCode?: number; data?: { error?: { code?: string } } } | null
+    const status = graphError?.status ?? graphError?.statusCode ?? 0
+    const code = graphError?.data?.error?.code ?? ''
     // Fall back to directReports on any 400 (transitiveReports requires AAD P1/P2)
     const isUnsupported = status === 400 || code === 'Request_UnsupportedQuery'
     if (!isUnsupported) throw err
@@ -73,12 +89,12 @@ export async function getTransitiveReportsWithToken(
       `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(userId)}/directReports/microsoft.graph.user?${MEMBER_SELECT}`
     let pages = 0
     while (url && pages < MAX_PAGES) {
-      const res: { value: any[]; '@odata.nextLink'?: string } = await $fetch<{ value: any[]; '@odata.nextLink'?: string }>(url, { headers: fallbackHeaders })
-      const batch = (res.value ?? []).filter((m: any) => m.id && m.userPrincipalName)
+      const res: GraphMemberPage = await $fetch<GraphMemberPage>(url, { headers: fallbackHeaders })
+      const batch = (res.value ?? []).filter(hasMemberIdentity)
       for (const m of batch) {
         results.push({ id: m.id, mail: m.mail ?? null, userPrincipalName: m.userPrincipalName })
       }
-      await Promise.all(batch.map((m: any) => fetchDirectReports(m.id, depth + 1)))
+      await Promise.all(batch.map(m => fetchDirectReports(m.id, depth + 1)))
       url = res['@odata.nextLink'] ?? null
       pages++
     }

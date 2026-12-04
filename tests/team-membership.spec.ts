@@ -17,7 +17,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // ── Nitro global stubs ───────────────────────────────────────────────────────
-;(globalThis as any).defineEventHandler = (h: any) => h
+;
+
+import { requireTeamMembershipOrAdmin } from '../server/utils/team-membership'
+(globalThis as any).defineEventHandler = (h: any) => h
 ;(globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
   const err: any = new Error(statusMessage)
   err.statusCode = statusCode
@@ -37,8 +40,6 @@ vi.mock('../server/utils/usage-admin', () => ({
   isUsageAdminForEvent: (...args: any[]) => mockIsUsageAdmin(...args),
   getSessionLoginForFilter: (...args: any[]) => mockGetSessionLogin(...args),
 }))
-
-import { requireTeamMembershipOrAdmin } from '../server/utils/team-membership'
 
 function makeEvent(authHeader = 'Bearer xyz') {
   return {

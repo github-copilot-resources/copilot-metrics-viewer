@@ -13,7 +13,7 @@
  */
 
 import { aiTools, buildSystemPrompt } from '../../services/ai-tools';
-import { executeTool, type ToolCallRequest } from '../../services/ai-tool-executor';
+import { executeTool, type CachedData, type ToolCallRequest } from '../../services/ai-tool-executor';
 import { isMockMode } from '../../services/github-copilot-usage-api-mock';
 import { generateMockChatResponse } from '../../services/ai-chat-mock';
 import { AiUpstreamError, callChatCompletions } from '../../services/ai-llm-client';
@@ -58,13 +58,7 @@ interface ChatRequest {
   conversationHistory?: ChatMessage[];
   currentTab?: string;
   queryParams?: Record<string, string>;
-  dashboardData?: {
-    metrics?: unknown[];
-    seats?: unknown[];
-    totalSeats?: number;
-    userMetrics?: unknown[];
-    reportData?: unknown[];
-  };
+  dashboardData?: CachedData;
 }
 
 const DEFAULT_AI_BASE_URL = 'https://api.openai.com/v1';
@@ -92,12 +86,12 @@ export default defineEventHandler(async (event) => {
   // Mock mode: return canned responses without calling the AI endpoint
   if (isMockMode()) {
     const mockCachedData = {
-      metrics: body.dashboardData?.metrics as any,
+      metrics: body.dashboardData?.metrics,
       originalMetrics: undefined,
-      reportData: body.dashboardData?.reportData as any,
-      seats: body.dashboardData?.seats as any,
+      reportData: body.dashboardData?.reportData,
+      seats: body.dashboardData?.seats,
       totalSeats: body.dashboardData?.totalSeats,
-      userMetrics: body.dashboardData?.userMetrics as any,
+      userMetrics: body.dashboardData?.userMetrics,
     };
     return generateMockChatResponse(body.question, body.currentTab, mockCachedData);
   }
@@ -149,12 +143,12 @@ export default defineEventHandler(async (event) => {
 
   // Prepare cached data from the dashboard for tool execution
   const cachedData = {
-    metrics: body.dashboardData?.metrics as any,
+    metrics: body.dashboardData?.metrics,
     originalMetrics: undefined,
-    reportData: body.dashboardData?.reportData as any,
-    seats: body.dashboardData?.seats as any,
+    reportData: body.dashboardData?.reportData,
+    seats: body.dashboardData?.seats,
     totalSeats: body.dashboardData?.totalSeats,
-    userMetrics: body.dashboardData?.userMetrics as any,
+    userMetrics: body.dashboardData?.userMetrics,
   };
 
   // Tool-calling loop

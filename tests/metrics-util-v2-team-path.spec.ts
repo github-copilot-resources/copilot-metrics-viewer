@@ -13,28 +13,25 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { H3Event } from 'h3';
 import type { UserDayRecord } from '../server/services/github-copilot-usage-api';
 
 // ── Nitro/H3 global stubs ─────────────────────────────────────────────────────
 // These must be installed BEFORE any module that calls getQuery / createError is imported.
 
-;(globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-  const err: any = new Error(statusMessage);
-  err.statusCode = statusCode;
-  return err;
-};
-
-;(globalThis as any).useRuntimeConfig = () => ({
-  public: { enableHistoricalMode: false }, // overridden per-test via env
-});
-
-;(globalThis as any).getHeader = (event: any, name: string) => {
-  if (event?.context?.headers instanceof Headers) return event.context.headers.get(name);
-  return null;
-};
-
 let _mockQuery: Record<string, string> = {};
-;(globalThis as any).getQuery = (_event: any) => _mockQuery;
+function installGlobals() {
+  vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+    Object.assign(new Error(statusMessage), { statusCode }));
+  vi.stubGlobal('useRuntimeConfig', () => ({
+    public: { enableHistoricalMode: false },
+  }));
+  vi.stubGlobal('getHeader', (event: { context?: { headers?: Headers } }, name: string) => {
+    if (event?.context?.headers instanceof Headers) return event.context.headers.get(name);
+    return null;
+  });
+  vi.stubGlobal('getQuery', () => _mockQuery);
+}
 
 // ── Per-module mocks ──────────────────────────────────────────────────────────
 
@@ -44,8 +41,8 @@ const mockFetchLatestReport = vi.fn();
 const mockFetchRawUserDayRecords = vi.fn();
 
 vi.mock('../server/storage/user-day-metrics-storage', () => ({
-  getUserDayMetricsByDateRange: (...args: any[]) => mockGetUserDayMetrics(...args),
-  saveUserDayMetricsBatch: (...args: any[]) => mockSaveUserDayBatch(...args),
+  getUserDayMetricsByDateRange: (...args: unknown[]) => mockGetUserDayMetrics(...args),
+  saveUserDayMetricsBatch: (...args: unknown[]) => mockSaveUserDayBatch(...args),
   hasUserDayMetricsForDate: vi.fn(async () => false),
 }));
 
@@ -57,7 +54,7 @@ vi.mock('../server/services/github-copilot-usage-api', () => ({
 const mockFetchAllTeamMembers = vi.fn();
 
 vi.mock('../server/api/seats', () => ({
-  fetchAllTeamMembers: (...args: any[]) => mockFetchAllTeamMembers(...args),
+  fetchAllTeamMembers: (...args: unknown[]) => mockFetchAllTeamMembers(...args),
 }));
 
 // Storage metrics mocks (org-level path — not used in team path but must resolve)
@@ -104,10 +101,10 @@ function makeDayRecord(login: string, day: string): UserDayRecord {
 }
 
 /** Minimal H3-like event — team queries always supply an auth header */
-function makeEvent(withAuth = true): any {
+function makeEvent(withAuth = true): H3Event {
   const headers = new Headers();
   if (withAuth) headers.set('Authorization', 'Bearer test-token');
-  return { context: { headers }, node: { req: { url: '/api/metrics' } } };
+  return { context: { headers }, node: { req: { url: '/api/metrics' } } } as unknown as H3Event;
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -117,6 +114,7 @@ describe('getMetricsDataV2 — historical mode team path (regression for 500 bug
   const ORIGINAL_MOCKED = process.env.NUXT_PUBLIC_IS_DATA_MOCKED;
 
   beforeEach(() => {
+    installGlobals();
     vi.clearAllMocks();
     process.env.DATABASE_URL = 'postgres://test';
     process.env.NUXT_PUBLIC_IS_DATA_MOCKED = 'false';

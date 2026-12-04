@@ -9,17 +9,8 @@
  * against the provided dashboard data and formatting a response.
  */
 
-import { executeTool } from './ai-tool-executor';
+import { executeTool, type CachedData } from './ai-tool-executor';
 import type { H3Event } from 'h3';
-
-interface CachedData {
-  metrics?: unknown[];
-  originalMetrics?: unknown;
-  reportData?: unknown[];
-  seats?: unknown[];
-  totalSeats?: number;
-  userMetrics?: unknown[];
-}
 
 interface MockChatResponse {
   answer: string;
@@ -50,7 +41,7 @@ export async function generateMockChatResponse(
   if (q.includes('summary') || q.includes('overall') || q.includes('overview') || q.includes('adoption')) {
     const result = await executeTool(
       { name: 'get_metrics_summary', arguments: {} },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -60,7 +51,7 @@ export async function generateMockChatResponse(
   if (q.includes('language') || q.includes('typescript') || q.includes('python')) {
     const result = await executeTool(
       { name: 'get_language_breakdown', arguments: { top_n: '5' } },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -70,7 +61,7 @@ export async function generateMockChatResponse(
   if (q.includes('editor') || q.includes('vs code') || q.includes('jetbrains') || q.includes('ide')) {
     const result = await executeTool(
       { name: 'get_editor_breakdown', arguments: {} },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -80,7 +71,7 @@ export async function generateMockChatResponse(
   if (q.includes('chat') && !q.includes('ai chat')) {
     const result = await executeTool(
       { name: 'get_chat_metrics', arguments: {} },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -90,7 +81,7 @@ export async function generateMockChatResponse(
   if (q.includes('seat') || q.includes('utilization') || q.includes('unused') || q.includes('inactive')) {
     const result = await executeTool(
       { name: 'get_seat_analysis', arguments: {} },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -100,7 +91,7 @@ export async function generateMockChatResponse(
   if (q.includes('user') || q.includes('who') || q.includes('top')) {
     const result = await executeTool(
       { name: 'get_user_metrics', arguments: { top_n: '10' } },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -110,7 +101,7 @@ export async function generateMockChatResponse(
   if (q.includes('trend') || q.includes('growth') || q.includes('over time')) {
     const result = await executeTool(
       { name: 'get_trend_data', arguments: { metric: 'active_users' } },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -120,7 +111,7 @@ export async function generateMockChatResponse(
   if (q.includes('agent') || q.includes('pull request') || q.includes('pr')) {
     const result = await executeTool(
       { name: 'get_agent_activity', arguments: {} },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);
@@ -131,7 +122,7 @@ export async function generateMockChatResponse(
   if (toolResults.length === 0) {
     const result = await executeTool(
       { name: 'get_metrics_summary', arguments: {} },
-      cachedData as any,
+      cachedData as CachedData,
       {} as H3Event,
     );
     toolResults.push(result.data);

@@ -16,7 +16,6 @@ import { saveSeats, hasSeats, getLatestSeats } from '../storage/seats-storage';
 import { Seat } from '@/model/Seat';
 // ofetch fallback for standalone (non-Nitro) environments
 import { $fetch as _ofetch } from 'ofetch';
-const _fetch: typeof _ofetch = typeof $fetch !== 'undefined' ? ($fetch as typeof _ofetch) : _ofetch;
 import { 
   createPendingSyncStatus, 
   markSyncInProgress, 
@@ -25,6 +24,7 @@ import {
   getSyncStatus
 } from '../storage/sync-storage';
 import { createLogger } from '../utils/logger'
+const _fetch: typeof _ofetch = typeof $fetch !== 'undefined' ? ($fetch as typeof _ofetch) : _ofetch;
 
 const logger = createLogger('sync-service')
 

@@ -10,6 +10,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import handler from '../server/api/my-usage.get';
+
 vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (globalThis as any).defineEventHandler = (h: any) => h;
@@ -38,11 +40,9 @@ function setConfig(c: Record<string, unknown>) { (globalThis as any).__test_conf
 function setSession(s: unknown) { (globalThis as any).__test_session = s; }
 
 vi.mock('#app/nuxt', () => ({
-  useRuntimeConfig: () => (globalThis as any).__test_config || {},
-  defineNuxtPlugin: (h: any) => h,
+  useRuntimeConfig: () => (globalThis as typeof globalThis & { __test_config?: Record<string, unknown> }).__test_config || {},
+  defineNuxtPlugin: (h: unknown) => h,
 }));
-
-import handler from '../server/api/my-usage.get';
 
 const mockIsAdmin = vi.fn();
 vi.mock('../server/utils/usage-admin', () => ({

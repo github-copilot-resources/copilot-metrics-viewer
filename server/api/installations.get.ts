@@ -1,4 +1,4 @@
-import { listAppInstallations, type AppInstallation } from '../modules/github-app-auth'
+import { listAppInstallations } from '../modules/github-app-auth'
 
 /**
  * Returns the list of orgs/accounts the app can access.

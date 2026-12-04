@@ -19,28 +19,28 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { H3Event } from 'h3';
 
-vi.hoisted(() => {
-  (globalThis as any).defineEventHandler = (h: any) => h;
-  (globalThis as any).createError = ({ statusCode, statusMessage, data }: { statusCode: number; statusMessage: string; data?: unknown }) => {
-    const err: any = new Error(statusMessage);
-    err.statusCode = statusCode;
-    err.statusMessage = statusMessage;
-    err.data = data;
-    return err;
-  };
-  (globalThis as any).getQuery = () => (globalThis as any).__test_query || {};
-  (globalThis as any).useRuntimeConfig = () => (globalThis as any).__test_config || {};
-  (globalThis as any).setResponseHeader = () => {};
-  (globalThis as any).$fetch = vi.fn();
+import billingHandler from '../server/api/billing-credits.get';
+
+const state = vi.hoisted(() => {
+  const data = { query: {} as Record<string, string>, config: {} as Record<string, unknown>, fetch: vi.fn() };
+  vi.stubGlobal('defineEventHandler', (handler: unknown) => handler);
+  vi.stubGlobal('createError', ({ statusCode, statusMessage, data }: { statusCode: number; statusMessage: string; data?: unknown }) =>
+    Object.assign(new Error(statusMessage), { statusCode, statusMessage, data }));
+  vi.stubGlobal('getQuery', () => data.query);
+  vi.stubGlobal('useRuntimeConfig', () => data.config);
+  vi.stubGlobal('setResponseHeader', () => {});
+  vi.stubGlobal('$fetch', data.fetch);
+  return data;
 });
 
-function setQuery(q: Record<string, string>) { (globalThis as any).__test_query = q; }
-function setConfig(c: Record<string, unknown>) { (globalThis as any).__test_config = c; }
+function setQuery(q: Record<string, string>) { state.query = q; }
+function setConfig(c: Record<string, unknown>) { state.config = c; }
 
 vi.mock('#app/nuxt', () => ({
-  useRuntimeConfig: () => (globalThis as any).__test_config || {},
-  defineNuxtPlugin: (h: any) => h,
+  useRuntimeConfig: () => state.config,
+  defineNuxtPlugin: (handler: unknown) => handler,
 }));
 
 // Simulate the post-#407 opt-in flip: empty NUXT_USAGE_ADMINS ⇒ everyone-admin.
@@ -57,7 +57,7 @@ vi.mock('../server/utils/usage-admin', () => ({
 // Postgres client.
 const mockDecide = vi.fn();
 vi.mock('../server/services/billing-credit-reader', () => ({
-  decideSource: (...a: any[]) => mockDecide(...a),
+  decideSource: (...a: unknown[]) => mockDecide(...a),
   aggregateForBilling: vi.fn(),
   aggregateForBillingByUser: vi.fn(),
   resolveWindow: (input: { year?: number; month?: number }) => {
@@ -70,8 +70,6 @@ vi.mock('../server/services/billing-credit-reader', () => ({
     };
   },
 }));
-
-import billingHandler from '../server/api/billing-credits.get';
 
 // Shape mirrors the real /organizations/{org}/settings/billing/ai_credit/usage
 // response @mfischbacher5600 posted on issue #398 (2026-07-01).
@@ -121,15 +119,15 @@ beforeEach(() => {
 describe('GET /api/billing-credits — standalone org (issue #398 scenario)', () => {
   it('routes to /organizations/{org}/settings/billing/ai_credit/usage when NUXT_BILLING_ENTERPRISE is unset', async () => {
     setQuery({ scope: 'organization', githubOrg: 'Eurofunk', year: '2026', month: '7' });
-    ((globalThis as any).$fetch as any).mockResolvedValueOnce(standaloneOrgResponse);
+    state.fetch.mockResolvedValueOnce(standaloneOrgResponse);
 
-    const result = await billingHandler({} as any);
+    const result = await billingHandler({} as H3Event);
 
     // The DB branch must not fire — no enterprise slug is resolvable.
     expect(mockDecide).not.toHaveBeenCalled();
 
     // Exactly one live call, hitting the ORG endpoint (not /enterprises/...).
-    const calls = ((globalThis as any).$fetch as any).mock.calls;
+    const calls = state.fetch.mock.calls;
     expect(calls).toHaveLength(1);
     const calledUrl: string = calls[0][0];
     expect(calledUrl).toContain('/organizations/Eurofunk/settings/billing/ai_credit/usage');
@@ -143,11 +141,11 @@ describe('GET /api/billing-credits — standalone org (issue #398 scenario)', ()
 
   it('sends the classic PAT via `token` scheme and the required X-GitHub-Api-Version header', async () => {
     setQuery({ scope: 'organization', githubOrg: 'Eurofunk', year: '2026', month: '7' });
-    ((globalThis as any).$fetch as any).mockResolvedValueOnce(standaloneOrgResponse);
+    state.fetch.mockResolvedValueOnce(standaloneOrgResponse);
 
-    await billingHandler({} as any);
+    await billingHandler({} as H3Event);
 
-    const calls = ((globalThis as any).$fetch as any).mock.calls;
+    const calls = state.fetch.mock.calls;
     const opts = calls[0][1] as { headers: Headers };
     const headers = opts.headers;
     expect(headers.get('authorization')).toBe('token ghp_classic_pat_with_manage_billing_copilot');
@@ -157,11 +155,11 @@ describe('GET /api/billing-credits — standalone org (issue #398 scenario)', ()
 
   it('forwards year/month query params to GitHub', async () => {
     setQuery({ scope: 'organization', githubOrg: 'Eurofunk', year: '2026', month: '7' });
-    ((globalThis as any).$fetch as any).mockResolvedValueOnce(standaloneOrgResponse);
+    state.fetch.mockResolvedValueOnce(standaloneOrgResponse);
 
-    await billingHandler({} as any);
+    await billingHandler({} as H3Event);
 
-    const calledUrl: string = ((globalThis as any).$fetch as any).mock.calls[0][0];
+    const calledUrl: string = state.fetch.mock.calls[0][0];
     expect(calledUrl).toContain('year=2026');
     expect(calledUrl).toContain('month=7');
   });
@@ -171,40 +169,37 @@ describe('GET /api/billing-credits — standalone org (issue #398 scenario)', ()
     // NUXT_BILLING_ENTERPRISE for) will 404 on /organizations/... — the error
     // must tell them exactly which env var to set.
     setQuery({ scope: 'organization', githubOrg: 'some-ent-owned-org', year: '2026', month: '7' });
-    ((globalThis as any).$fetch as any).mockRejectedValueOnce({
+    state.fetch.mockRejectedValueOnce({
       statusCode: 404,
       data: { message: 'Not Found' },
     });
 
-    let caught: any;
+    let caught: unknown;
     try {
-      await billingHandler({} as any);
+      await billingHandler({} as H3Event);
     } catch (e) {
       caught = e;
     }
 
-    expect(caught).toBeTruthy();
-    expect(caught.statusCode).toBe(404);
-    expect(caught.statusMessage).toMatch(/NUXT_BILLING_ENTERPRISE/);
-    expect(caught.statusMessage).toMatch(/some-ent-owned-org/);
+    expect(caught).toMatchObject({ statusCode: 404, statusMessage: expect.stringMatching(/NUXT_BILLING_ENTERPRISE/) });
+    expect(caught).toMatchObject({ statusMessage: expect.stringMatching(/some-ent-owned-org/) });
   });
 
   it('passes through non-404 errors verbatim (no misleading NUXT_BILLING_ENTERPRISE hint)', async () => {
     setQuery({ scope: 'organization', githubOrg: 'Eurofunk', year: '2026', month: '7' });
-    ((globalThis as any).$fetch as any).mockRejectedValueOnce({
+    state.fetch.mockRejectedValueOnce({
       statusCode: 403,
       data: { message: 'Resource not accessible by personal access token' },
     });
 
-    let caught: any;
+    let caught: unknown;
     try {
-      await billingHandler({} as any);
+      await billingHandler({} as H3Event);
     } catch (e) {
       caught = e;
     }
 
-    expect(caught.statusCode).toBe(403);
-    expect(caught.statusMessage).not.toMatch(/NUXT_BILLING_ENTERPRISE/);
-    expect(caught.statusMessage).toMatch(/Resource not accessible/);
+    expect(caught).toMatchObject({ statusCode: 403, statusMessage: expect.stringMatching(/Resource not accessible/) });
+    expect(caught).not.toMatchObject({ statusMessage: expect.stringMatching(/NUXT_BILLING_ENTERPRISE/) });
   });
 });

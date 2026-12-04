@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useMsal } from '~/composables/useMsal'
-import type { OrgSearchResult, OrgReportsResponse } from '#shared/types/org-tree'
-import type { UserTotals } from '#shared/types/org-tree'
+import type { OrgSearchResult, OrgReportsResponse, UserTotals } from '#shared/types/org-tree'
 
 const props = defineProps<{
   userMetrics: UserTotals[]
@@ -84,8 +83,9 @@ async function onPersonSelect(person: OrgSearchResult | null) {
     filterCount.value = resp.count
     unresolvedCount.value = resp.unresolvedCount
     emit('select', resp.resolvedLogins, person.displayName, person.userPrincipalName)
-  } catch (e: any) {
-    apiError.value = e?.data?.message ?? e?.message ?? 'Failed to load reports'
+  } catch (e: unknown) {
+    const error = e as { data?: { message?: string }; message?: string } | null
+    apiError.value = error?.data?.message ?? error?.message ?? 'Failed to load reports'
     selectedPerson.value = null
     emit('select', [], '', '')
   } finally {
@@ -131,8 +131,9 @@ async function resolveUpn(upn: string) {
     filterCount.value = resp.count
     unresolvedCount.value = resp.unresolvedCount
     emit('select', resp.resolvedLogins, resp.rootUser.displayName, upn)
-  } catch (e: any) {
-    apiError.value = e?.data?.message ?? e?.message ?? 'Failed to load reports'
+  } catch (e: unknown) {
+    const error = e as { data?: { message?: string }; message?: string } | null
+    apiError.value = error?.data?.message ?? error?.message ?? 'Failed to load reports'
     emit('select', [], '', '')
   } finally {
     loadingReports.value = false

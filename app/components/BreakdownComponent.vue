@@ -356,11 +356,12 @@ import { defineComponent, ref, toRef, watch, computed, type PropType } from 'vue
 import type { Metrics } from '@/model/Metrics';
 import { Breakdown } from '@/model/Breakdown';
 import { Pie, Bar, Doughnut, Line as LineChart } from 'vue-chartjs'
-import type { ReportDayTotals, ReportCliTotals, UserTotals } from '../../server/services/github-copilot-usage-api';
+import type { ReportDayTotals, UserTotals } from '../../server/services/github-copilot-usage-api';
 import { PALETTE, PIE_COLORS, weekendPlugin, gradientFillPlugin } from '@/utils/chartPlugins';
 
 import {
   Chart as ChartJS,
+  type ChartDataset,
   ArcElement,
   CategoryScale,
   LinearScale,
@@ -452,16 +453,16 @@ export default defineComponent({
     const numberOfBreakdowns = ref(0);
 
     // Breakdowns Chart Data for breakdowns breakdown Pie Chart
-    const breakdownsChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const breakdownsChartData = ref<{ labels: string[]; datasets: ChartDataset<'pie', number[]>[] }>({ labels: [], datasets: [] });
 
     //Top 5 by accepted prompts
-    const breakdownsChartDataTop5AcceptedPrompts = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const breakdownsChartDataTop5AcceptedPrompts = ref<{ labels: string[]; datasets: ChartDataset<'pie', number[]>[] }>({ labels: [], datasets: [] });
 
     //Acceptance Rate by lines for top 5 by accepted prompts
-    const breakdownsChartDataTop5AcceptedPromptsByLines = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const breakdownsChartDataTop5AcceptedPromptsByLines = ref<{ labels: string[]; datasets: ChartDataset<'pie', number[]>[] }>({ labels: [], datasets: [] });
 
     //Acceptance Rate by counts for top 5 by accepted prompts
-    const breakdownsChartDataTop5AcceptedPromptsByCounts = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const breakdownsChartDataTop5AcceptedPromptsByCounts = ref<{ labels: string[]; datasets: ChartDataset<'pie', number[]>[] }>({ labels: [], datasets: [] });
 
     const chartOptions = {
       responsive: true,
@@ -485,7 +486,7 @@ export default defineComponent({
       plugins: { legend: { position: 'bottom' as const } },
       scales: {
         x: { stacked: true, ticks: { maxTicksLimit: 10 } },
-        y: { stacked: true, min: 0, max: 120, ticks: { callback: (v: any) => `${v}%` } },
+        y: { stacked: true, min: 0, max: 120, ticks: { callback: (v: string | number) => `${v}%` } },
       },
     };
 
@@ -512,15 +513,15 @@ export default defineComponent({
     const enhancedLanguageList = ref<EnhancedLanguageRow[]>([]);
     const enhancedEditorList = ref<EnhancedEditorRow[]>([]);
     const cliSummary = ref<CliSummary | null>(null);
-    const enhancedChartDataTop5Generations = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const enhancedChartDataTop5LinesAdded = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const enhancedChartDataTop5Generations = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const enhancedChartDataTop5LinesAdded = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
     // Charts shared between language and editor tabs (populated by the active branch)
-    const usagePerDayChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const distributionDonutData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const usagePerDayChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const distributionDonutData = ref<{ labels: string[]; datasets: ChartDataset<'doughnut', number[]>[] }>({ labels: [], datasets: [] });
     // Language-only chart
-    const modelPerLangChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const modelPerLangChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
     // Editor-only chart
-    const acceptanceRateByEditorData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const acceptanceRateByEditorData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
 
     // Whether to show enhanced view: only when relevant new-API slice is populated
     const useEnhancedView = computed(() => {
@@ -810,7 +811,8 @@ export default defineComponent({
         labels: top5BreakdownsAcceptedPrompts.map(breakdown => breakdown.name),
         datasets: [
           {
-            data: top5BreakdownsAcceptedPrompts.map(breakdown => breakdown.acceptanceRateByLines.toFixed(2)),
+            // Chart.js accepts numeric strings, although its dataset type only declares numbers.
+            data: top5BreakdownsAcceptedPrompts.map(breakdown => breakdown.acceptanceRateByLines.toFixed(2)) as unknown as number[],
             backgroundColor: pieChartColors.value,
           },
         ],
@@ -820,7 +822,7 @@ export default defineComponent({
         labels: top5BreakdownsAcceptedPrompts.map(breakdown => breakdown.name),
         datasets: [
           {
-            data: top5BreakdownsAcceptedPrompts.map(breakdown => breakdown.acceptanceRateByCount.toFixed(2)),
+            data: top5BreakdownsAcceptedPrompts.map(breakdown => breakdown.acceptanceRateByCount.toFixed(2)) as unknown as number[],
             backgroundColor: pieChartColors.value,
           },
         ],
@@ -878,9 +880,9 @@ export default defineComponent({
       if (!users.length) return result;
       users.forEach(user => {
         (user.totals_by_ide || []).forEach(ie => {
-          const gen = (ie as any).code_generation_activity_count || 0;
+          const gen = ie.code_generation_activity_count || 0;
           if (gen <= 0) return;
-          const ideName = (ie as any).ide as string;
+          const ideName = ie.ide;
           if (!result.has(ideName)) result.set(ideName, []);
           const arr = result.get(ideName)!;
           const existing = arr.find(u => u.login === user.login);

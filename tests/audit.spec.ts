@@ -1,29 +1,32 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { H3Event } from 'h3';
+import { emitAuditEvent } from '../server/utils/audit';
 
-vi.hoisted(() => {
-  (globalThis as any).useRuntimeConfig = () => (globalThis as any).__test_config || {};
-  (globalThis as any).getUserSession = async () => (globalThis as any).__test_session || null;
-  (globalThis as any).getRequestHeader = (event: any, name: string) => {
+const state = vi.hoisted(() => {
+  const state = { config: {} as Record<string, unknown>, session: null as unknown };
+  const getSession = vi.fn(async () => state.session);
+  vi.stubGlobal('useRuntimeConfig', () => state.config);
+  vi.stubGlobal('getUserSession', getSession);
+  vi.stubGlobal('getRequestHeader', (event: { _headers?: Record<string, string> }, name: string) => {
     const headers = event?._headers ?? {};
     return headers[name.toLowerCase()];
-  };
+  });
+  return { getSession, state };
 });
 
 vi.mock('#app/nuxt', () => ({
-  useRuntimeConfig: () => (globalThis as any).__test_config || {},
-  defineNuxtPlugin: (h: any) => h,
+  useRuntimeConfig: () => state.state.config,
+  defineNuxtPlugin: (h: unknown) => h,
 }));
 
-import { emitAuditEvent } from '../server/utils/audit';
-
 function setConfig(config: Record<string, unknown>) {
-  (globalThis as any).__test_config = config;
+  state.state.config = config;
 }
 
 function setSession(session: unknown) {
-  (globalThis as any).__test_session = session;
+  state.state.session = session;
 }
 
 function makeEvent(headers: Record<string, string> = {}) {
@@ -31,7 +34,7 @@ function makeEvent(headers: Record<string, string> = {}) {
     _headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])),
     node: { req: { socket: { remoteAddress: '10.0.0.1' } } },
     context: {},
-  } as any;
+  } as unknown as H3Event;
 }
 
 describe('emitAuditEvent', () => {
@@ -97,13 +100,12 @@ describe('emitAuditEvent', () => {
 
   it('escapes untrusted newlines and survives session lookup failure', async () => {
     setConfig({ auditLogEnabled: 'true' });
-    const session = vi.spyOn(globalThis as any, 'getUserSession').mockRejectedValue(new Error('unavailable'));
+    state.getSession.mockRejectedValueOnce(new Error('unavailable'));
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     await emitAuditEvent('test', { action: 'view', outcome: 'deny', target: 'alice\nforged', detail: { value: 'x\ny' } }, makeEvent({ 'user-agent': 'agent\nforged' }));
     const line = spy.mock.calls[0]![0] as string;
     expect(line).not.toContain('\n');
     expect(JSON.parse(line)).toMatchObject({ actor: 'anonymous', target: 'alice\nforged', userAgent: 'agent\nforged', detail: { value: 'x\ny' } });
-    session.mockRestore();
     spy.mockRestore();
   });
 

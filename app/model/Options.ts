@@ -343,7 +343,7 @@ export class Options {
      */
     getApiUrl(): string {
         const baseUrl = getGitHubApiBaseUrl();
-        let url = '';
+        let url: string;
 
         switch (this.scope) {
             case 'organization':

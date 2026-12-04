@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { test } from '@playwright/test'
 import { DashboardPage } from './pages/DashboardPage';
 
 const tag = { tag: ['@ent'] }

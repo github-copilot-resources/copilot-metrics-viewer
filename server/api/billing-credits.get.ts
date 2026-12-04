@@ -43,7 +43,7 @@ import {
   resolveWindow,
   aggregateForBilling,
 } from '../services/billing-credit-reader';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 import mockBilling from '../../public/mock-data/billing-credits.json';
 
 export interface BillingUsageItem {

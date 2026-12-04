@@ -11,14 +11,14 @@
 
 import type { CopilotMetrics } from "@/model/Copilot_Metrics";
 import type { H3Event, EventHandlerRequest } from 'h3';
-import type { ReportDayTotals, OrgReport } from '../services/github-copilot-usage-api';
+import type { ReportDayTotals, OrgReport, MetricsReportRequest } from '../services/github-copilot-usage-api';
 import { Options } from '@/model/Options';
 import { getLocale } from '../../shared/utils/getLocale';
 import { filterHolidaysFromMetrics } from '@/utils/dateUtils';
 import { getMetricsData as getLegacyMetricsData } from '../../shared/utils/metrics-util';
 import { getMetricsByDateRange, getReportDataByDateRange, saveMetrics } from '../storage/metrics-storage';
 import { getUserDayMetricsByDateRange, saveUserDayMetricsBatch } from '../storage/user-day-metrics-storage';
-import { fetchLatestReport, fetchRawUserDayRecords, type MetricsReportRequest } from '../services/github-copilot-usage-api';
+import { fetchLatestReport, fetchRawUserDayRecords } from '../services/github-copilot-usage-api';
 import {
   sortCopilotMetricsByDate,
   sortReportDayTotalsByDay,

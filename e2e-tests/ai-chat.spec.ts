@@ -1,6 +1,24 @@
 import { expect, test } from '@playwright/test'
 import { DashboardPage } from './pages/DashboardPage'
 
+test('assistant formatting escapes HTML while preserving supported markdown', async ({ page }) => {
+  await page.route('**/api/ai/chat', route => route.fulfill({
+    json: { answer: '<img src=x onerror=alert(1)> **bold** *italic* `code`' },
+  }))
+  await page.goto('/orgs/octo-demo-org?mock=true')
+  await new DashboardPage(page).expectMetricLabelsVisible()
+  await page.getByRole('button', { name: 'Open AI metrics assistant', exact: true }).click()
+  const card = page.locator('.ai-chat-card')
+  await card.getByRole('textbox').fill('Show a synthetic response')
+  await card.getByRole('button', { name: 'Send message', exact: true }).click()
+  const answer = card.locator('.ai-chat-message-assistant .ai-chat-bubble-content')
+  await expect(answer).toContainText('<img src=x onerror=alert(1)>')
+  await expect(answer.locator('img')).toHaveCount(0)
+  await expect(answer.locator('strong')).toHaveText('bold')
+  await expect(answer.locator('em')).toHaveText('italic')
+  await expect(answer.locator('code')).toHaveText('code')
+})
+
 test('named assistant controls open, send, clear and close by keyboard', async ({ page }) => {
   await page.goto('/orgs/octo-demo-org?mock=true')
   await new DashboardPage(page).expectMetricLabelsVisible()

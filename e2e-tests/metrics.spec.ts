@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { test } from '@playwright/test'
 import { DashboardPage } from './pages/DashboardPage';
 
 const tag = { tag: ['@ent', '@org', '@team'] };
@@ -79,7 +79,7 @@ const tag = { tag: ['@ent', '@org', '@team'] };
         });
         
         test('api response visible', tag, async () => {
-          const apiResponse = await dashboard.gotoApiResponseTab();
+          await dashboard.gotoApiResponseTab();
         });
     })
 });

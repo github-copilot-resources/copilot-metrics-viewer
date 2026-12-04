@@ -1,4 +1,4 @@
-import { Seat } from '@/model/Seat'
+import type { Seat } from '@/model/Seat'
 import type { TeamMember } from '../api/seats'
 
 /**

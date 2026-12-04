@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { ModelsTab } from './pages/ModelsTab';
+import type { ModelsTab } from './pages/ModelsTab';
 import { DashboardPage } from './pages/DashboardPage';
 
 

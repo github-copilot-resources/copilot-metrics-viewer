@@ -10,7 +10,8 @@ export class BreakdownData {
     chat_turns: number;
     active_chat_users: number;
   
-    constructor(data: any) {
+    constructor(value: Omit<BreakdownData, 'chat_acceptances' | 'chat_turns' | 'active_chat_users'> & Partial<Pick<BreakdownData, 'chat_acceptances' | 'chat_turns' | 'active_chat_users'>>) {
+      const data = value as BreakdownData;
       this.language = data.language;
       this.editor = data.editor;
       this.suggestions_count = data.suggestions_count;
@@ -38,7 +39,7 @@ export class BreakdownData {
     day: string;
     breakdown: BreakdownData[];
   
-    constructor(data: any) {
+    constructor(data: Omit<Metrics, 'acceptance_rate_by_count' | 'acceptance_rate_by_lines'>) {
       this.total_suggestions_count = data.total_suggestions_count;
       this.total_acceptances_count = data.total_acceptances_count;
       this.total_lines_suggested = data.total_lines_suggested;
@@ -48,7 +49,7 @@ export class BreakdownData {
       this.total_chat_turns = data.total_chat_turns;
       this.total_active_chat_users = data.total_active_chat_users;
       this.day = data.day;
-      this.breakdown = data.breakdown.map((item: any) => new BreakdownData(item));
+      this.breakdown = data.breakdown.map(item => new BreakdownData(item));
       this.acceptance_rate_by_count = this.total_suggestions_count !== 0 ? (this.total_acceptances_count / this.total_suggestions_count) * 100 : 0;
       this.acceptance_rate_by_lines = this.total_lines_suggested !== 0 ? (this.total_lines_accepted / this.total_lines_suggested) * 100 : 0;
     }

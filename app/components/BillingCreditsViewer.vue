@@ -571,7 +571,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, computed, reactive, ref, watch, onMounted, onBeforeUnmount } from 'vue';
+import { defineComponent, computed, effectScope, reactive, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { Bar } from 'vue-chartjs';
 import MyUsageViewer from './MyUsageViewer.vue';
 import CsvExportButton from './CsvExportButton.vue';
@@ -620,6 +620,9 @@ export default defineComponent({
   },
   emits: ['open-admin'],
   async setup(props) {
+    const billingEffects = effectScope(true);
+    onBeforeUnmount(() => billingEffects.stop());
+    onMounted(seedBilling);
     // ── Billing month selector ─────────────────────────────────────────────
     // GitHub's /settings/billing/ai_credit/usage endpoint defaults to the
     // current calendar month. We expose a HTML5 `<input type=month>` so admins
@@ -817,7 +820,7 @@ export default defineComponent({
 
     // When the user switches month or toggles month view, drop cached
     // per-user roll-ups so the visible page re-fetches against the new window.
-    watch([billingQuery, () => userMetricsData.value], ([query], [previous]) => {
+    billingEffects.run(() => watch([billingQuery, () => userMetricsData.value], ([query], [previous]) => {
       if (query === previous) {
         loadVisibleBillingPage();
         return;
@@ -839,7 +842,7 @@ export default defineComponent({
         return;
       }
       if (storedAvailable.value === false) loadVisibleBillingPage();
-    }, { deep: true });
+    }, { deep: true }));
 
     async function loadBillingForLogins(logins: string[]): Promise<void> {
       const needed = [...new Set(logins.map(l => l.trim().toLowerCase()))]
@@ -1020,10 +1023,10 @@ export default defineComponent({
     });
     // Search narrows the full roster, so matches outside the current page are
     // reachable and only the visible matches trigger billing lookups.
-    watch(perUserSearch, () => {
+    billingEffects.run(() => watch(perUserSearch, () => {
       tableOptions.value = { ...tableOptions.value, page: 1 };
       loadVisibleBillingPage();
-    });
+    }));
     const perUserTotal = computed(() => storedAvailable.value ? stored.total.value : searchedPerUserRows.value.length);
 
     const loadedLoginsCount = computed(() => loadedLogins.size);
@@ -1043,7 +1046,7 @@ export default defineComponent({
     // tests + local dev keep working without round-tripping the by-user
     // endpoint. In real mode the aggregate response has no `user` field, so
     // this loop is a no-op there.
-    onMounted(() => {
+    function seedBilling() {
       const seeded = data.value?.usageItems ?? [];
       for (const it of seeded) {
         const u = (it.user || '').trim();
@@ -1057,7 +1060,7 @@ export default defineComponent({
         billingByLogin.set(key, prev);
         loadedLogins.add(key);
       }
-    });
+    }
 
     // Distinguish "our admin gate" 403 from "GitHub billing API" 403 from
     // "custom range with no ingest coverage" 409, since remediation differs.

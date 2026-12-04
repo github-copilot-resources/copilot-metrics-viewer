@@ -19,17 +19,17 @@
  *   - CUSTOM_CA_PATH: Optional path to a custom CA certificate file
  */
 
-// Initialize proxy agent before any fetch calls
+import { fileURLToPath } from 'node:url';
 import { initializeProxyAgent } from './utils/proxy-agent';
 import { createLogger, type TaggedLogger } from './utils/logger';
-initializeProxyAgent(true /* exitOnError */);
-
 import { syncBulk } from './services/sync-service';
-import { initSchema } from './storage/db';
-import { closePool } from './storage/db';
+import { initSchema, closePool } from './storage/db';
 import { getSyncAuthHeaders } from './utils/sync-auth';
 import { runForegroundIngest } from './services/billing-csv-ingester';
 import { BillingCsvJobInFlightError } from './storage/billing-csv-sync-status-storage';
+
+// Initialize proxy agent before any fetch calls
+initializeProxyAgent(true /* exitOnError */);
 
 export async function runSync() {
   const logger = createLogger('sync-entry');
@@ -143,7 +143,6 @@ async function runBillingCsvIfConfigured(logger: TaggedLogger): Promise<void> {
 // Run the sync only when executed as the main entry point (not when imported for testing).
 // Using fileURLToPath(import.meta.url) is the standard ESM way to detect the main module —
 // it works correctly with tsx (.ts), compiled output (.js), and bundled builds alike.
-import { fileURLToPath } from 'node:url';
 const _isMain = fileURLToPath(import.meta.url) === process.argv[1];
 if (_isMain) {
   runSync();

@@ -12,16 +12,16 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
+import {
+  collapseByPrimaryKey,
+  type BillingCreditRow,
+} from '../server/storage/billing-credit-usage-storage';
+
 vi.mock('../server/storage/db', () => ({
   getPool: () => ({ query: vi.fn() }),
   initSchema: vi.fn(),
   closePool: vi.fn(),
 }));
-
-import {
-  collapseByPrimaryKey,
-  type BillingCreditRow,
-} from '../server/storage/billing-credit-usage-storage';
 
 function row(over: Partial<BillingCreditRow> = {}): BillingCreditRow {
   return {

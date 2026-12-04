@@ -87,7 +87,7 @@ export function parseBillingCsv(csv: string): ParsedBillingRow[] {
   if (!csv) return [];
 
   // Strip UTF-8 BOM (GitHub always emits one) before splitting on lines so
-  // the header parser doesn't see "﻿date" as the first column name.
+  // the header parser doesn't see a BOM-prefixed "date" as the first column name.
   const cleaned = csv.startsWith(BOM) ? csv.slice(BOM.length) : csv;
 
   // Split on \r\n or \n. Skip trailing blank line.

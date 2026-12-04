@@ -15,12 +15,6 @@ import type { Pool } from 'pg';
 import { createRequire } from 'node:module';
 import { parseBillingCsv } from '../server/services/billing-csv-parser';
 
-const mockQuery = vi.fn();
-vi.mock('../server/storage/db', () => ({
-  getPool: () => ({ query: mockQuery }),
-  isDbConfigured: () => true,
-}));
-
 import {
   resolveWindow,
   decideSource,
@@ -30,6 +24,12 @@ import {
   subtractRanges,
   findBillingCsvGaps,
 } from '../server/services/billing-credit-reader';
+
+const mockQuery = vi.fn();
+vi.mock('../server/storage/db', () => ({
+  getPool: () => ({ query: mockQuery }),
+  isDbConfigured: () => true,
+}));
 
 beforeEach(() => {
   mockQuery.mockReset();

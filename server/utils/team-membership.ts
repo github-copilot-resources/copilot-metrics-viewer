@@ -93,7 +93,7 @@ export async function requireTeamMembershipOrAdmin(
   const baseUrl = config.githubApiBaseUrl || 'https://api.github.com'
   const url = `${baseUrl}/orgs/${encodeURIComponent(org)}/teams/${encodeURIComponent(teamSlug)}/memberships/${encodeURIComponent(login)}`
 
-  let status = 0
+  let status: number
   let role: string | undefined
   let state: string | undefined
   try {
