@@ -660,7 +660,7 @@ export default defineComponent({
                         fill: 'stack', tension: 0.3,
                     })),
                     ...(allModels.length > 5 ? [{
-                        label: 'Other',
+                        label: 'Remaining models',
                         data: otherData.map((v, idx) => { const dt = dayTotals[idx] ?? 0; return dt > 0 ? parseFloat((v / dt * 100).toFixed(2)) : 0; }),
                         backgroundColor: PALETTE[5]!.bg, borderColor: PALETTE[5]!.border,
                         fill: 'stack', tension: 0.3,
