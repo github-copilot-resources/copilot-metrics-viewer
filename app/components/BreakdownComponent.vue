@@ -173,6 +173,7 @@
             :headers="enhancedLanguageHeaders"
             :items="enhancedLanguageList"
           >
+            <template #top="{ sortBy }"><CsvExportButton :headers="enhancedLanguageHeaders" :items="enhancedLanguageList" :sort-by="sortBy" filename="enhancedLanguageList.csv" /></template>
             <template #item="{ item }">
               <tr>
                 <td>{{ item.language }}</td>
@@ -200,6 +201,7 @@
             :headers="enhancedEditorHeaders"
             :items="enhancedEditorList"
           >
+            <template #top="{ sortBy }"><CsvExportButton :headers="enhancedEditorHeaders" :items="enhancedEditorList" :sort-by="sortBy" filename="enhancedEditorList.csv" /></template>
             <template #item="{ item }">
               <tr>
                 <td>{{ item.ide }}</td>
@@ -328,6 +330,7 @@
           <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">{{ breakdownDisplayNamePlural }} Breakdown</v-card-title>
           <v-card-text class="pa-0">
             <v-data-table :headers="headers" :items="breakdownList">
+              <template #top="{ sortBy }"><CsvExportButton :headers="headers" :items="breakdownList" :sort-by="sortBy" filename="breakdownList.csv" /></template>
               <template #item="{item}">
                 <tr>
                   <td>{{ item.name }}</td>
@@ -348,6 +351,7 @@
 </template>
 
 <script lang="ts">
+import CsvExportButton from './CsvExportButton.vue';
 import { defineComponent, ref, toRef, watch, computed, type PropType } from 'vue';
 import type { Metrics } from '@/model/Metrics';
 import { Breakdown } from '@/model/Breakdown';
@@ -415,7 +419,7 @@ function displayLanguage(language: string): string {
 export default defineComponent({
   name: 'BreakdownComponent',
   components: {
-    Pie, Bar, Doughnut, LineChart
+    CsvExportButton, Pie, Bar, Doughnut, LineChart
   },
   props: {
       metrics: {

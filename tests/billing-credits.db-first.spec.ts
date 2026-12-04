@@ -55,6 +55,9 @@ vi.mock('../server/utils/usage-admin', () => ({
   getSessionLoginForFilter: vi.fn(async () => null),
 }));
 
+const mockAudit = vi.hoisted(() => vi.fn());
+vi.mock('../server/utils/audit', () => ({ emitAuditEvent: mockAudit }));
+
 const mockDecide = vi.fn();
 const mockAggregate = vi.fn();
 const mockAggregateByUser = vi.fn();
@@ -86,6 +89,24 @@ beforeEach(() => {
   setConfig({
     billingEnterprise: 'ent-x',
     githubBillingToken: 'tok',
+  });
+});
+
+describe('billing audit timing for DB-backed responses', () => {
+  it.each([
+    ['billing.viewed', billingHandler, mockAggregate],
+    ['billing.per_user.viewed', byUserHandler, mockAggregateByUser],
+  ])('emits %s only after the database returns', async (name, handler, aggregate) => {
+    setQuery({ scope: 'enterprise', githubEnt: 'ent-x', logins: 'alice' });
+    mockDecide.mockResolvedValue({ source: 'db', reason: 'covered' });
+    let complete!: (value: unknown) => void;
+    aggregate.mockReturnValue(new Promise(resolve => { complete = resolve; }));
+    const result = handler({} as Parameters<typeof handler>[0]);
+    await vi.waitFor(() => expect(aggregate).toHaveBeenCalledOnce());
+    expect(mockAudit).not.toHaveBeenCalled();
+    complete({ timePeriod: {}, usageItems: [] });
+    await result;
+    expect(mockAudit).toHaveBeenCalledWith(name, expect.objectContaining({ outcome: 'allow' }), expect.anything());
   });
 });
 
@@ -322,7 +343,7 @@ describe('GET /api/billing-credits — DB-first branch', () => {
 
 describe('GET /api/billing-credits-by-user — DB-first branch', () => {
   it('serves the per-user aggregate from DB in a single query, no fan-out', async () => {
-    setQuery({ scope: 'enterprise', githubEnt: 'ent-x', year: '2026', month: '6', logins: 'alice,bob' });
+    setQuery({ scope: 'enterprise', githubEnt: 'ent-x', year: '2026', month: '6', logins: 'alice,bob,unknown' });
     mockDecide.mockResolvedValueOnce({ source: 'db', reason: 'covered', lastIngestAt: null, jobId: 9 });
     mockAggregateByUser.mockResolvedValueOnce({
       timePeriod: { year: 2026, month: 6 },
@@ -342,9 +363,10 @@ describe('GET /api/billing-credits-by-user — DB-first branch', () => {
     expect(mockDecide).toHaveBeenCalledWith('ent-x', '2026-06-01', '2026-06-30');
     expect(mockAggregateByUser).toHaveBeenCalled();
     const args = mockAggregateByUser.mock.calls[0]!;
-    expect(args[2]).toEqual(['alice', 'bob']);
+    expect(args[2]).toEqual(['alice', 'bob', 'unknown']);
     expect(((globalThis as any).$fetch as any).mock.calls).toHaveLength(0);
     expect(result.usageItems).toHaveLength(2);
+    expect(result.missingStoredLogins).toEqual(['unknown']);
     expect(getHeader('X-Data-Source')).toBe('db');
   });
 

@@ -261,6 +261,11 @@
           class="elevation-1"
           density="comfortable"
         >
+          <template #top="{ sortBy }">
+            <CsvExportButton
+              data-testid="user-metrics-export" :headers="exportHeaders" :items="filteredUsers" :format-row="formatExportUser"
+              :search="search" :sort-by="sortBy" filename="user-metrics.csv" />
+          </template>
           <template #item="{ item }">
             <tr>
               <td>
@@ -511,6 +516,7 @@
             class="elevation-1 mt-4"
             density="comfortable"
           >
+            <template #top="{ sortBy }"><CsvExportButton :headers="historyHeaders" :items="userMetricsHistory" :sort-by="sortBy" filename="userMetricsHistory.csv" /></template>
             <template #item="{ item }">
               <tr>
                 <td>{{ item.report_end_day }}</td>
@@ -527,6 +533,7 @@
 </template>
 
 <script lang="ts">
+import CsvExportButton from './CsvExportButton.vue';
 import { defineComponent, ref, computed, watch, onMounted, type PropType } from 'vue';
 import type { UserTotals } from '../../server/services/github-copilot-usage-api';
 import type { UserSummary } from '#shared/utils/anonymous-kpis';
@@ -550,7 +557,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarEleme
 
 export default defineComponent({
   name: 'UserMetricsViewer',
-  components: { Line, Bar, Doughnut },
+  components: { Line, Bar, Doughnut, CsvExportButton },
   props: {
     summary: {
       type: Object as PropType<UserSummary | null>,
@@ -1001,29 +1008,46 @@ export default defineComponent({
     }
 
     const tableHeaders = computed(() => {
-      const cols: { title: string; key: string; sortable?: boolean }[] = [
+      // Derived columns have no matching field on the row, so Vuetify needs a value accessor to sort them.
+      type Col = { title: string; key: string; sortable?: boolean; value?: (item: UserTotals) => unknown };
+      const cols: Col[] = [
         { title: 'User',           key: 'login',                            sortable: true  },
         { title: 'Active Days',    key: 'total_active_days',                sortable: true  },
         { title: 'Interactions',   key: 'user_initiated_interaction_count', sortable: true  },
         { title: 'Completions',    key: 'code_generation_activity_count',   sortable: true  },
         { title: 'Accepted',       key: 'code_acceptance_activity_count',   sortable: true  },
-        { title: 'Accept Rate',    key: 'acceptance_rate',                  sortable: false },
+        { title: 'Accept Rate',    key: 'acceptance_rate',                  sortable: true, value: u => Number(getAcceptanceRate(u)) },
         { title: 'Copilot LOC',  key: 'loc_added_sum',                    sortable: true  },
       ];
       cols.push(
-        { title: 'Top IDE',        key: 'top_ide',                          sortable: false },
-        { title: 'Top Language',   key: 'top_language',                     sortable: false },
-        { title: 'Chat',           key: 'uses_chat',                        sortable: true  },
-        { title: 'Agent',          key: 'uses_agent',                       sortable: true  },
-        { title: 'Agent LOC',      key: 'agent_loc',                        sortable: true  },
-        { title: 'AI Credits',     key: 'ai_credits_used',                  sortable: true  },
-        { title: 'Phase',          key: 'ai_adoption_phase',                sortable: true  },
+        { title: 'Top IDE',        key: 'top_ide',                          sortable: true, value: u => getTopIde(u) },
+        { title: 'Top Language',   key: 'top_language',                     sortable: true, value: u => getTopLanguage(u) },
+        { title: 'Chat',           key: 'uses_chat',                        sortable: true, value: u => getChatInteractions(u) },
+        { title: 'Agent',          key: 'uses_agent',                       sortable: true, value: u => getAgentActivity(u) },
+        { title: 'Agent LOC',      key: 'agent_loc',                        sortable: true, value: u => getAgentLoc(u) },
+        { title: 'AI Credits',     key: 'ai_credits_used',                  sortable: true, value: u => u.ai_credits_used ?? -1 },
+        { title: 'Phase',          key: 'ai_adoption_phase',                sortable: true, value: u => u.ai_adoption_phase?.phase_number ?? -1 },
       );
       if (showTrendButtons.value) {
         cols.push({ title: 'Trend', key: 'trend', sortable: false });
       }
       return cols;
     });
+
+    const exportHeaders = computed(() => tableHeaders.value.filter(header => header.key !== 'trend'));
+    function formatExportUser(row: unknown) {
+      const user = row as UserTotals;
+      return {
+        ...user,
+        acceptance_rate: getAcceptanceRate(user),
+        top_ide: getTopIde(user),
+        top_language: getTopLanguage(user),
+        uses_chat: getChatInteractions(user),
+        uses_agent: getAgentActivity(user),
+        agent_loc: getAgentLoc(user),
+        ai_adoption_phase: user.ai_adoption_phase?.phase_number ?? null,
+      };
+    }
 
     // ── Analytics charts ────────────────────────────────────────────────────
     const DIST_COLORS = ['#4CAF50', '#2196F3', '#FF9800', '#F44336'];
@@ -1159,8 +1183,8 @@ export default defineComponent({
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx: { parsed: { x: number } }) =>
-              `${ctx.parsed.x} active day${ctx.parsed.x === 1 ? '' : 's'}`,
+            label: (ctx: { parsed: { x: number | null } }) =>
+              ctx.parsed.x === null ? '' : `${ctx.parsed.x} active day${ctx.parsed.x === 1 ? '' : 's'}`,
           },
         },
       },
@@ -1206,7 +1230,7 @@ export default defineComponent({
           yAxisID: 'yUsers',
         },
         {
-          label: 'Active Users (≥7 days)',
+          label: 'Active Users',
           data: props.userMetricsHistory.map(e => e.active_users),
           borderColor: 'rgba(76, 175, 80, 1)',
           backgroundColor: 'rgba(76, 175, 80, 0)',
@@ -1280,7 +1304,7 @@ export default defineComponent({
       activeUsers,
       avgAcceptanceRate,
       filteredUsers,
-      tableHeaders,
+      tableHeaders, exportHeaders, formatExportUser,
       getAcceptanceRate,
       getActivityColor,
       getActivityLabel,

@@ -143,7 +143,7 @@ export function resolveWindow(input: {
 
   if (d !== undefined) {
     if (m === undefined) throw new Error('Cannot specify day without month');
-    if (d < 1 || d > 31) throw new Error(`Invalid day: ${d}`);
+    if (d < 1 || d > new Date(Date.UTC(y, m, 0)).getUTCDate()) throw new Error(`Invalid day: ${d}`);
     const date = `${y}-${pad(m)}-${pad(d)}`;
     return { startDate: date, endDate: date, timePeriod: { year: y, month: m, day: d } };
   }
@@ -270,7 +270,8 @@ export async function aggregateForBilling(
       SUM(quantity)::float8        AS gross_quantity,
       SUM(gross_amount)::float8    AS gross_amount,
       SUM(discount_amount)::float8 AS discount_amount,
-      SUM(net_amount)::float8      AS net_amount
+      SUM(net_amount)::float8      AS net_amount,
+      SUM(aic_quantity)::float8     AS aic_quantity
     FROM billing_credit_usage
     WHERE ${conds.join(' AND ')}
     GROUP BY product, sku, model, unit_type
@@ -280,12 +281,35 @@ export async function aggregateForBilling(
   const { rows } = await pool.query(sql, params);
   const usageItems: BillingUsageItem[] = rows.map(mapAggregateRowToItem);
 
+  // Quota is an account-level monthly constant. Historical duplicate-key
+  // collapses summed it, so use the most frequent value (smaller on ties),
+  // across the enterprise rather than the filtered subset.
+  let quotaFields: Pick<BillingCreditsResponse, 'monthlyQuota' | 'quotaUsedCredits'> = {};
+  if (window.startDate.slice(0, 7) === window.endDate.slice(0, 7)) {
+    const quotaResult = await pool.query(`
+      SELECT total_monthly_quota::float8 AS monthly_quota
+      FROM billing_credit_usage
+      WHERE enterprise = $1 AND date BETWEEN $2::date AND $3::date
+      GROUP BY total_monthly_quota
+      ORDER BY COUNT(*) DESC, total_monthly_quota ASC
+      LIMIT 1
+    `, [enterprise, window.startDate, window.endDate]);
+    const monthlyQuota = Number(quotaResult.rows[0]?.monthly_quota);
+    if (Number.isFinite(monthlyQuota) && monthlyQuota > 0) {
+      quotaFields = {
+        monthlyQuota,
+        quotaUsedCredits: rows.reduce((sum, row) => sum + (Number(row.aic_quantity) || 0), 0),
+      };
+    }
+  }
+
   return {
     timePeriod: window.timePeriod,
     enterprise,
     ...(filters.organization ? { organization: filters.organization } : {}),
     ...(filters.user ? { user: filters.user } : {}),
     usageItems,
+    ...quotaFields,
   };
 }
 

@@ -328,6 +328,8 @@ When running in Historical mode, the web app exposes a manual sync endpoint for 
 
 > **Note:** The GitHub Copilot Metrics API provides historical data well beyond the 28-day rolling window. The 1-day endpoint supports dates going back many months, so `sync-date`, `sync-range`, and `sync-gaps` can all backfill historical data. The 28-day limit only applies to `sync-last-28` (which uses the bulk download endpoint).
 
+**Admin API access:** When authentication is configured, all `/api/admin/*` routes require a valid session. If `NUXT_USAGE_ADMINS` is populated, only listed users may access them; an empty allowlist permits all authenticated users. An `Authorization` header is not a substitute for a session. PAT/no-auth deployments remain open and should be network-restricted.
+
 **`POST /api/admin/sync`**
 
 Common parameters (body JSON or query string — `Content-Type: application/json` is optional):
@@ -404,7 +406,7 @@ curl -X POST http://localhost:3000/api/admin/sync \
 
 #### Billing CSV ingest (database mode only)
 
-The async CSV export endpoint returns line-level data (one row per user × day × SKU × org × repo × model) that the synchronous JSON billing endpoint does not surface — including per-user attribution, `premium_request` SKUs, organization/repository breakdown, and full historical depth. Ingestion is **database-mode only**: rows land in the `billing_credit_usage` table and the read endpoints (`/api/billing-credits`, `/api/billing-credits-by-user`) will be wired to prefer DB rows when present in a follow-up phase.
+The async CSV export endpoint returns line-level data (one row per user × day × SKU × org × repo × model) that the synchronous JSON billing endpoint does not surface — including per-user attribution, `premium_request` SKUs, organization/repository breakdown, and full historical depth. Ingestion is **database-mode only**: rows land in the `billing_credit_usage` table and the billing read endpoints prefer DB rows when a completed ingest covers the requested window. Global Top spenders requires that coverage and does not fall back to live data.
 
 Triggers:
 1. **Sync container** — runs after the regular metrics sync on every cron tick. Default 30-day window (override with `BILLING_CSV_DAYS_BACK`). Configure on the existing CronJob — no new infrastructure required.
@@ -458,7 +460,7 @@ If these are not set, the sync container logs `Billing CSV ingest skipped` and e
 | `NUXT_AUTHORIZED_USERS` | Comma-separated logins/emails allowed to log in (any provider) | Optional |
 | `NUXT_AUTHORIZED_EMAIL_DOMAINS` | Comma-separated email domains allowed, e.g. `company.com` | Optional |
 | `NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL` | Set to `true` to expose whole-month aggregate billing totals and per-model totals to authenticated non-admins. Defaults to `false`; per-user data and rankings remain admin-only. | Optional |
-| `NUXT_USAGE_ADMINS` | Comma-separated logins/emails granted admin privileges. Admins see the **Billing tab** + **all users' rows** on User Metrics/Seats. Non-admins see only their own row (per [issue #398](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/398)). **Closed-by-default** in 3.11.0+ — empty value means NO admins. **PAT-mode deployments** (no OAuth configured) are exempt: every caller is treated as admin because there is no per-user identity to gate on, so lock such deployments down at the network layer (e.g. `PREVIEW_ALLOWED_IPS`). | Optional |
+| `NUXT_USAGE_ADMINS` | Comma-separated logins/emails granted admin privileges. Admins see the **Billing tab** + **all users' rows** on User Metrics/Seats. Non-admins see only their own row (per [issue #398](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/398)). **Opt-in** — an empty allowlist makes every authenticated caller an admin. **PAT-mode deployments** (no OAuth configured) are exempt: every caller is treated as admin because there is no per-user identity to gate on, so lock such deployments down at the network layer (e.g. `PREVIEW_ALLOWED_IPS`). | Optional |
 | `NUXT_PUBLIC_ENTRA_CLIENT_ID` | App registration client ID for MSAL manager filter | Entra filter |
 | `NUXT_PUBLIC_ENTRA_TENANT_ID` | Tenant ID for MSAL (default: `common` for multi-tenant) | Entra filter |
 | `NUXT_APP_BASE_URL` | Base URL path for sub-path deployments, e.g. `/copilot-metrics-viewer/` | Sub-path proxy |
@@ -479,6 +481,7 @@ The PAT must have the following scopes:
 - `read:org` — read organization membership
 - `copilot` — read Copilot usage
 - `manage_billing:copilot` — read seat management (optional)
+- `repo` — count merged pull requests for the Teams tab weekly report (optional; a fine-grained PAT needs **Pull requests: Read-only** on all repositories instead)
 
 For the **Billing tab** and **per-user AI credit spend on My Usage**, set a *separate* classic PAT:
 
@@ -511,7 +514,7 @@ A GitHub App installation token lets the backend fetch Copilot data **without an
 1. Go to your org → Settings → Developer Settings → GitHub Apps → **New GitHub App**
 2. Give it a name (e.g. `copilot-metrics-viewer`)
 3. Disable Webhook (uncheck "Active")
-4. Under **Repository permissions**: none required
+4. Under **Repository permissions**: `Pull requests` → Read-only (only needed for the Teams tab weekly merged-PR report; install the app on all repositories so every merged PR is counted)
 5. Under **Organization permissions**:
    - `Copilot` → Read-only
    - `Members` → Read-only (for seat analysis)
@@ -567,8 +570,10 @@ Requires a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/abo
 1. Go to your org → Settings → Developer Settings → GitHub Apps → New GitHub App
 2. Set **Callback URL**: `https://<your-app>/auth/github`
 3. Uncheck **Active** under Webhooks
-4. Set permissions: Organization → Members (Read), Copilot Metrics (Read), Copilot Seat Management (Read)
+4. Set permissions: Organization → Members (Read), Copilot Metrics (Read), Copilot Seat Management (Read); Repository → Pull requests (Read) for the Teams tab weekly merged-PR report
 5. Generate a Client Secret
+
+With an OAuth App, signed-in users' tokens carry only the requested scopes (default `read:user`). Set `NUXT_OAUTH_GITHUB_CLIENT_SCOPE` (comma-separated) to request more, e.g. `repo` for the weekly merged-PR report.
 
 **Environment variables:**
 
@@ -696,7 +701,7 @@ After a user authenticates with any provider, you can optionally restrict which 
 |---|---|
 | `NUXT_AUTHORIZED_USERS` | Comma-separated logins or emails: `alice,bob@company.com` |
 | `NUXT_AUTHORIZED_EMAIL_DOMAINS` | Comma-separated domains: `company.com,corp.org` |
-| `NUXT_USAGE_ADMINS` | Comma-separated logins or emails: `alice,bob@company.com`. **Closed-by-default in OAuth-mode deployments** — leaving it empty hides the Billing tab and restricts User Metrics to each caller's own row. PAT-mode deployments (no OAuth provider configured) bypass this gate. No domain-wildcard support. |
+| `NUXT_USAGE_ADMINS` | Comma-separated logins or emails: `alice,bob@company.com`. **Opt-in in authenticated deployments** — leaving it empty makes every authenticated caller an admin; populate it to restrict non-admins to their own rows. PAT-mode deployments (no OAuth provider configured) bypass this gate. No domain-wildcard support. |
 
 When **both are empty** (default), all authenticated users are allowed. When either is set, a user must match at least one rule to gain access.
 

@@ -1,3 +1,4 @@
+import { emitAuditEvent } from '../utils/audit';
 import { createLogger } from '../utils/logger';
 
 /**
@@ -195,11 +196,21 @@ function filterDaysByDateRange(records: UserDayRecord[], since?: string, until?:
   });
 }
 
-export default defineEventHandler(async (event) => {
+async function handleUserMetrics(event: H3Event) {
   const logger = createLogger('user-metrics', event.context);
   const query = getQuery(event);
   const options = Options.fromQuery(query);
   const pagination = getPagination(query);
+
+  const auditDetails = {
+    target: options.githubOrg || options.githubEnt || 'unknown',
+    detail: { scope: options.scope, team: options.githubTeam },
+  };
+  const auditViewed = async <T>(result: T | Promise<T>): Promise<T> => {
+    const data = await result;
+    await emitAuditEvent('user_metrics.viewed', { action: 'view', outcome: 'allow', ...auditDetails }, event);
+    return data;
+  };
 
   // GDPR / issue #398 — non-admins may only query teams they belong to.
   // No-op for admins, PAT-mode operators, and queries without ?githubTeam.
@@ -229,7 +240,7 @@ export default defineEventHandler(async (event) => {
       const members = await filterByTeamIfNeeded(userTotals, options, new Headers());
       userTotals = members;
     }
-    return summarizeRestrictAndPage(event, userTotals, pagination, { isMocked: true });
+    return auditViewed(summarizeRestrictAndPage(event, userTotals, pagination, { isMocked: true }));
   }
 
   // ── Storage / historical mode ───────────────────────────────────────────────
@@ -259,12 +270,12 @@ export default defineEventHandler(async (event) => {
         const filtered = await filterByTeamIfNeeded(stored.userTotals, options, event.context.headers);
         logger.info('Returning user metrics entries from storage', { count: filtered.length, page: pagination.page });
         if (isTeamScope || stored.totalUsers === undefined) {
-          return summarizeRestrictAndPage(event, filtered, pagination);
+          return auditViewed(summarizeRestrictAndPage(event, filtered, pagination));
         }
         const summary = await summarizeStoredScope(scope, identifier, options.since, options.until);
-        return summarizeRestrictAndPage(event, filtered, pagination, {
+        return auditViewed(summarizeRestrictAndPage(event, filtered, pagination, {
           prePaged: { total: stored.totalUsers, summary },
-        });
+        }));
       }
       logger.info('No user metrics in storage yet, attempting live fetch');
     } catch (err) {
@@ -336,7 +347,7 @@ export default defineEventHandler(async (event) => {
 
     const filtered = await filterByTeamIfNeeded(userTotals, options, event.context.headers);
     logger.info(`Returned user records (${userTotals.length} before team filter)`, { count: filtered.length });
-    return summarizeRestrictAndPage(event, filtered, pagination);
+    return auditViewed(summarizeRestrictAndPage(event, filtered, pagination));
 
   } catch (error: unknown) {
     logger.error('Error fetching user metrics:', error);
@@ -347,5 +358,23 @@ export default defineEventHandler(async (event) => {
       statusCode: status || 500,
       statusMessage: 'Error fetching user metrics. Error: ' + String(error)
     });
+  }
+}
+
+export default defineEventHandler(async (event) => {
+  try {
+    return await handleUserMetrics(event);
+  } catch (error) {
+    const status = (error as { statusCode?: number })?.statusCode;
+    if (status === 401 || status === 403) {
+      const options = Options.fromQuery(getQuery(event));
+      await emitAuditEvent('user_metrics.denied', {
+        action: 'view',
+        outcome: 'deny',
+        target: options.githubOrg || options.githubEnt || 'unknown',
+        detail: { scope: options.scope, team: options.githubTeam },
+      }, event);
+    }
+    throw error;
   }
 });

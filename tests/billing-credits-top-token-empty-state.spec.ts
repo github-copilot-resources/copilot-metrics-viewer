@@ -1,6 +1,6 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
-import type { VueWrapper } from '@vue/test-utils';
+import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ref } from 'vue';
 import BillingCreditsViewer from '../app/components/BillingCreditsViewer.vue';
@@ -15,9 +15,11 @@ describe('BillingCreditsViewer Top token users empty state', () => {
   afterEach(() => {
     wrapper?.unmount();
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
   async function renderUsers(users: object[]) {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ available: false, reason: 'Import billing' }));
     useFetchMock.mockImplementation(async (url: string) => ({
       data: ref(url === '/api/user-metrics' ? users : billing),
       pending: ref(false),
@@ -33,6 +35,7 @@ describe('BillingCreditsViewer Top token users empty state', () => {
         },
       },
     });
+    await flushPromises();
     return wrapper.findAll('.v-card').find(card => card.text().includes('Top token users (CLI)'))!;
   }
 
@@ -47,6 +50,11 @@ describe('BillingCreditsViewer Top token users empty state', () => {
     expect(wrapper.text()).not.toContain('load the User Metrics tab');
   });
 
+  test('shows the usage window in the error colour', async () => {
+    const card = await renderUsers([{ login: 'monalisa' }]);
+    expect(card.get('[data-testid="billing-token-window"]').classes()).toContain('text-error');
+  });
+
   test('renders reported CLI tokens without empty guidance or a User Metrics tab visit', async () => {
     const card = await renderUsers([
       { login: 'monalisa', totals_by_cli: { token_usage: { prompt_tokens_sum: 120, output_tokens_sum: 30 } } },
@@ -56,5 +64,15 @@ describe('BillingCreditsViewer Top token users empty state', () => {
       labels: ['monalisa'],
       datasets: [{ data: [150] }],
     });
+  });
+
+  test('omits chart tooltip labels for missing values', async () => {
+    await renderUsers([{ login: 'monalisa' }]);
+    const vm = wrapper.vm as unknown as {
+      topSpendersChartOptions: { plugins: { tooltip: { callbacks: { label: (ctx: { dataset: { label: string }; parsed: { x: null } }) => string } } } };
+      topTokensChartOptions: { plugins: { tooltip: { callbacks: { label: (ctx: { parsed: { x: null } }) => string } } } };
+    };
+    expect(vm.topSpendersChartOptions.plugins.tooltip.callbacks.label({ dataset: { label: 'Cost' }, parsed: { x: null } })).toBe('');
+    expect(vm.topTokensChartOptions.plugins.tooltip.callbacks.label({ parsed: { x: null } })).toBe('');
   });
 });

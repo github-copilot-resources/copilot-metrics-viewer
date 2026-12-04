@@ -1,6 +1,6 @@
 {
   "name": "copilot-metrics-viewer",
-  "version": "3.11.4",
+  "version": "3.12.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,44 +17,65 @@
     "test:e2e": "npx playwright test"
   },
   "dependencies": {
-    "@azure/msal-browser": "^5.9.0",
-    "@nuxt/eslint": "^0.7.4",
-    "chart.js": "^4.4.7",
+    "@azure/msal-browser": "^5.31.0",
+    "@nuxt/eslint": "^1.17.0",
+    "chart.js": "^4.6.2",
     "consola": "^3.4.2",
     "date-holidays": "^3.24.4",
-    "eslint": "^9.32.0",
-    "nuxt": "^3.21.10",
+    "eslint": "^10.16.0",
+    "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.5.7",
-    "pg": "^8.19.0",
+    "pg": "^8.23.1",
     "roboto-fontface": "^0.10.0",
-    "undici": "^7.30.1",
-    "unstorage": "^1.17.4",
+    "undici": "^8.14.0",
+    "unstorage": "^1.17.6",
     "vue": "latest",
     "vue-chartjs": "^5.3.2",
-    "vuetify": "^3.7.3",
+    "vuetify": "^3.13.8",
     "webfontloader": "^1.6.28"
   },
   "devDependencies": {
     "@mdi/font": "^7.4.47",
-    "@nuxt/fonts": "^0.13.0",
-    "@nuxt/test-utils": "^4.0.3",
-    "@playwright/test": "^1.65.0",
-    "@types/pg": "^8.18.0",
+    "@nuxt/fonts": "^1.2.2",
+    "@nuxt/test-utils": "^4.4.0",
+    "@playwright/test": "1.65.1",
+    "@types/pg": "^8.23.1",
     "@types/webfontloader": "^1.6.38",
-    "@vue/test-utils": "^2.4.6",
+    "@vue/test-utils": "^2.6.0",
     "esbuild": ">=0.28.2",
-    "happy-dom": "^20.8.9",
+    "happy-dom": "^21.0.4",
     "pg-mem": "^3.0.14",
-    "playwright-core": "1.65.0",
-    "sass-embedded": "^1.80.3",
-    "typescript": "^5.6.3",
-    "vitest": "^4.1.8",
-    "vue-tsc": "^2.1.6",
+    "playwright-core": "1.65.1",
+    "sass-embedded": "^1.108.2",
+    "typescript": "~5.9",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.3.14",
     "vuetify-nuxt-module": "^0.19.5"
   },
   "overrides": {
     "serialize-javascript": "^7.0.5",
+    "tar": "^8.0.2",
     "brace-expansion@1": "^1.1.22",
-    "brace-expansion@2": "^2.1.8"
+    "brace-expansion@2": "^2.1.8",
+    "@vercel/nft": {
+      "glob": "^14.0.6"
+    },
+    "archiver-utils": {
+      "glob": "^14.0.6"
+    },
+    "js-beautify": {
+      "glob": "^14.0.6"
+    },
+    "@nuxt/fonts": {
+      "esbuild": "^0.28.2"
+    },
+    "editorconfig": {
+      "minimatch": "^11.0.10"
+    },
+    "tsx": "^4.23.15",
+    "archiver": {
+      "readdir-glob": "^4.0.0"
+    }
   }
 }

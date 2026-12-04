@@ -11,23 +11,23 @@
 
 import type { CopilotMetrics } from "@/model/Copilot_Metrics";
 import type { H3Event, EventHandlerRequest } from 'h3';
-import type { ReportDayTotals, OrgReport } from '../../server/services/github-copilot-usage-api';
+import type { ReportDayTotals, OrgReport } from '../services/github-copilot-usage-api';
 import { Options } from '@/model/Options';
-import { getLocale } from "./getLocale";
+import { getLocale } from '../../shared/utils/getLocale';
 import { filterHolidaysFromMetrics } from '@/utils/dateUtils';
-import { getMetricsData as getLegacyMetricsData } from './metrics-util';
-import { getMetricsByDateRange, getReportDataByDateRange, saveMetrics } from '../../server/storage/metrics-storage';
-import { getUserDayMetricsByDateRange, saveUserDayMetricsBatch } from '../../server/storage/user-day-metrics-storage';
-import { fetchLatestReport, fetchRawUserDayRecords, type MetricsReportRequest } from '../../server/services/github-copilot-usage-api';
+import { getMetricsData as getLegacyMetricsData } from '../../shared/utils/metrics-util';
+import { getMetricsByDateRange, getReportDataByDateRange, saveMetrics } from '../storage/metrics-storage';
+import { getUserDayMetricsByDateRange, saveUserDayMetricsBatch } from '../storage/user-day-metrics-storage';
+import { fetchLatestReport, fetchRawUserDayRecords, type MetricsReportRequest } from '../services/github-copilot-usage-api';
 import {
   sortCopilotMetricsByDate,
   sortReportDayTotalsByDay,
   transformReportToMetrics,
-} from '../../server/services/report-transformer';
-import { isMockMode } from '../../server/services/github-copilot-usage-api-mock';
-import { aggregateTeamMetrics } from '../../server/services/user-metrics-aggregator';
-import { fetchAllTeamMembers } from '../../server/api/seats';
-import { isDbConfigured } from '../../server/storage/db-config';
+} from '../services/report-transformer';
+import { isMockMode } from '../services/github-copilot-usage-api-mock';
+import { aggregateTeamMetrics } from '../services/user-metrics-aggregator';
+import { fetchAllTeamMembers } from '../api/seats';
+import { isDbConfigured } from '../storage/db-config';
 
 export interface MetricsDataResult {
   metrics: CopilotMetrics[];
@@ -129,6 +129,13 @@ export async function getMetricsDataV2(event: H3Event<EventHandlerRequest>): Pro
     logger.info('Using mocked data mode (new API format via HTTP download)');
     const identifier = options.githubOrg || options.githubEnt || 'mock-org';
     const scope = (options.scope || 'organization') as MetricsReportRequest['scope'];
+    if (options.githubTeam) {
+      options.isDataMocked = true;
+      const members = await fetchAllTeamMembers(options, new Headers());
+      if (!members.length) return { metrics: [], reportData: [] };
+      const records = await fetchRawUserDayRecords({ scope, identifier, isMocked: true }, new Headers(), options.until);
+      return buildFilteredResult(aggregateTeamMetrics(records, new Set(members.map(member => member.login))), options);
+    }
     const report = await fetchLatestReport({ scope, identifier, isMocked: true }, new Headers());
     const metrics = transformReportToMetrics(report);
     return sortMetricsDataResult({ metrics, reportData: report.day_totals });
@@ -161,8 +168,9 @@ export async function getMetricsDataV2(event: H3Event<EventHandlerRequest>): Pro
         const teamLogins = new Set(teamMembers.map(m => m.login));
 
         const request: MetricsReportRequest = { scope: options.scope!, identifier, isMocked: options.isDataMocked };
-        const userDayRecords = await getUserDayMetricsByDateRange(options.scope!, identifier, startDate, endDate);
-        if (userDayRecords.length > 0) {
+        const lookbackStart = new Date(new Date(startDate).getTime() - 27 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]!;
+        const userDayRecords = await getUserDayMetricsByDateRange(options.scope!, identifier, lookbackStart, endDate);
+        if (userDayRecords.some(record => record.day >= startDate && record.day <= endDate)) {
           logger.info(`Aggregating team metrics from ${userDayRecords.length} per-day user DB records`);
           const report = aggregateTeamMetrics(userDayRecords, teamLogins);
           return buildFilteredResult(report, options);

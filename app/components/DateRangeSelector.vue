@@ -155,8 +155,11 @@ const dateRangeText = computed(() => {
   }
 })
 
+// Client-only: the server's data range and locale-formatted dates differ from the client's at hydration.
+const hydrated = ref(false)
+
 const availabilityText = computed(() => {
-  if (!props.minDate || !props.maxDate) return ''
+  if (!hydrated.value || !props.minDate || !props.maxDate) return ''
   const from = parseDate(props.minDate).toLocaleDateString()
   const to = parseDate(props.maxDate).toLocaleDateString()
   return `Data available: ${from} – ${to}`
@@ -225,6 +228,7 @@ watch(
 
 // Initialize with default range on mount
 onMounted(() => {
+  hydrated.value = true
   applyDateRange()
 })
 </script>

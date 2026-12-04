@@ -1,7 +1,7 @@
 import { createLogger } from '../utils/logger';
 import type { CopilotMetrics } from "@/model/Copilot_Metrics";
 import type { ReportDayTotals } from '../services/github-copilot-usage-api';
-import { getMetricsDataV2 } from '../../shared/utils/metrics-util-v2';
+import { getMetricsDataV2 } from '../utils/metrics-util-v2';
 
 interface ModelFeatureRow {
   model: string;

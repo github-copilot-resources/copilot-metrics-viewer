@@ -32,6 +32,10 @@ the application's DB-required 409 gate).
 
 ## Usage reports and seats
 
+Team-scoped mock metrics aggregate only members of the predefined mock teams
+(`the-a-team`, `dev-team`, `frontend-team`, `backend-team`, and `qa-team`).
+Unknown team slugs have no mock members or team metrics.
+
 The first day in each organization aggregate fixture and the enterprise 28-day
 fixture now includes representative documented client/model, Copilot app,
 local BYOK active-user, custom-agent/MCP, and telemetry-coverage fields. Only

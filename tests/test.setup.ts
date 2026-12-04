@@ -4,6 +4,30 @@ import { vi } from 'vitest';
 // Font polling belongs to browser tests; its timers outlive Nuxt's unit-test windows.
 vi.mock('webfontloader', () => ({ load: vi.fn() }));
 
+// Nuxt 4.7 imports $fetch explicitly instead of reading the global, so route the import through
+// globalThis.$fetch to keep per-test stubs working.
+vi.mock('#build/fetch', async (importOriginal) => {
+    const real = await importOriginal<{ $fetch: typeof globalThis.$fetch }>();
+    const target = real.$fetch as unknown as Record<string | symbol, unknown>;
+    const override = (): Record<string | symbol, unknown> | undefined => {
+        const g = (globalThis as { $fetch?: unknown }).$fetch as Record<string | symbol, unknown> | undefined;
+        return g && g !== (proxy as unknown) ? g : undefined;
+    };
+    const proxy: typeof globalThis.$fetch = new Proxy(real.$fetch, {
+        apply: (t, thisArg, args) => Reflect.apply((override() ?? target) as unknown as (...a: unknown[]) => unknown, thisArg, args),
+        get: (t, prop) => (override() ?? target)[prop],
+    });
+    return { ...real, $fetch: proxy };
+});
+
+// Vuetify 3.13 overlays read window.visualViewport, which the test DOM lacks.
+if (typeof window !== 'undefined' && !window.visualViewport) {
+    Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        value: { width: 1024, height: 768, offsetLeft: 0, offsetTop: 0, scale: 1, addEventListener() {}, removeEventListener() {} },
+    });
+}
+
 // Global test setup
 // Force mock mode so server-side handlers use local mock data instead of hitting GitHub APIs.
 process.env.NUXT_PUBLIC_IS_DATA_MOCKED = 'true';

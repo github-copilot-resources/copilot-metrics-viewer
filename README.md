@@ -38,6 +38,10 @@ The application supports two operating modes:
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for setup instructions for each mode.
 
+## Security audit logging
+
+Set `NUXT_AUDIT_LOG_ENABLED=true` to emit best-effort, single-line JSON audit events to server stdout; the default is disabled. Events include logins or email addresses, target users, IP addresses, and request metadata: restrict access to logs and set retention according to your privacy policy. `sourceIp`, when available, is the direct socket peer, which may be a reverse proxy; forwarded IP and request ID headers are not trusted as identity evidence. Successful user-metrics, seats, billing, and admin drill-down reads are recorded after retrieval; OAuth errors and authorization denials are also recorded. Audit logging does not cover every endpoint or replace access controls. Never put credentials in query parameters or audit detail values.
+
 ## Application Overview
 
 The GitHub Copilot Metrics Viewer provides comprehensive analytics through an intuitive dashboard interface:
@@ -59,7 +63,11 @@ Users can now filter metrics for custom date ranges up to 100 days, with an intu
 Select **one team** for a full deep-dive view with KPI tiles, time-series charts (acceptance rate, active users, feature usage, model usage), language and editor breakdowns, and a per-user activity table. Select **two or more teams** to compare them side by side.
 
 > [!NOTE]
-> GitHub's Copilot Usage Metrics API does not provide team-level endpoints. Team metrics are **derived** by fetching per-user daily metrics from the organization/enterprise endpoint, resolving team membership via the GitHub Teams API, and aggregating per-user data in-memory. This works in both Direct API mode (28-day window) and Historical mode (full history).
+> GitHub does not provide a pre-aggregated team usage report. This application's team metrics are a **current-membership view**: per-user daily activity is filtered to members returned by the GitHub Teams API at request time. This works in Direct API mode and Historical mode, but it is not a membership-at-the-time historical report.
+>
+> [GitHub's historical team recipe](https://docs.github.com/en/copilot/reference/copilot-usage-metrics/team-level-metrics) joins each day's user-teams and per-user activity reports on `(user_id, day, organization_id/enterprise_id)` before rolling up. We do not currently fetch or persist those daily membership reports, so membership changes can misattribute earlier activity in this dashboard. The official user-teams reports omit teams with fewer than 5 seated Copilot users; our current-membership view can include those smaller teams and must not be mistaken for that official join.
+>
+> Users on multiple teams contribute to each team. Team totals must not be summed to derive organization totals. Distinct-user windows are computed from per-user records, not by adding daily active-user counts.
 
 **Single team deep dive:**
 <p align="center">
@@ -71,8 +79,64 @@ Select **one team** for a full deep-dive view with KPI tiles, time-series charts
   <img width="800" alt="Teams Comparison" src="./images/teams-comparison.png">
 </p>
 
-#### Team-Scoped Direct URLs
+#### Team AI Contribution & Adoption Metrics
 
+Both the deep-dive and comparison views include team-level AI contribution and adoption reporting.
+
+**AI contribution scorecards** — per team: Agent share of Copilot-added LOC, Copilot / agent / CLI adoption, and VS Code agent users. Raw LOC counts and LOC-per-person metrics are intentionally omitted.
+
+**Agent share of Copilot-added LOC trend chart** — direct Agent/Edit-mode file additions as a percentage of all Copilot-added lines, with one line per selected team. Days without tracked LOC are gaps rather than zeroes.
+
+**Team leaderboard** — ranks the selected teams by Agent share of Copilot-added LOC by default, with a trend arrow comparing the later half of the selected range against the earlier half.
+
+**Adoption heatmap** — weekly adoption percentage per team, with a summary naming the highest- and lowest-adoption teams.
+
+**Weekly merged pull requests** — on-demand panels in both single-team and comparison views show weekly merged PR counts, AI-touched PRs, a rolling weekly average and merged PRs per person. Each comparison panel is labelled by team. Changing teams or the date range clears loaded PR data so stale results are never shown for a new selection.
+
+GitHub search only counts pull requests in repositories the server's GitHub
+credential can read, so this report needs read access to the organization's
+repositories: the `repo` scope for a classic PAT or OAuth token, or
+**Pull requests: Read-only** on all repositories for a fine-grained PAT or
+GitHub App. Without it, the card shows an access error instead of empty weeks.
+
+**PRs Merged comparison cards** — one KPI tile per selected team displays its merged count for the selected range, populated by the same on-demand request as the weekly panel. Choose **PRs Merged** or **PRs Merged per person** in the team leaderboard to rank loaded teams. Unloaded teams show "Not loaded" and are not ranked; incomplete member searches show a lower-bound marker (`≥`). PR trends compare average counts in the later versus earlier half of complete weeks, excluding partial weeks; fewer than two complete weeks or truncated results have no trend.
+
+Adoption and usage comparisons use percentages or per-person figures. PR counts are also available as absolute totals for executive reporting; use the per-person leaderboard option when comparing differently sized teams.
+
+##### Data sources, calculations and assumptions
+
+| Metric | Source | Calculation |
+| --- | --- | --- |
+| Agent share of Copilot-added LOC | `totals_by_feature` for `agent_edit` only | Sum of direct-file `loc_added_sum` ÷ sum of top-level Copilot `loc_added_sum`, multiplied by 100 |
+| Acceptance rate | `code_acceptance_activity_count` ÷ `code_generation_activity_count` | Weighted across the range, not a mean of daily rates |
+| Copilot / agent / CLI / VS Code agent adoption | Rolling distinct-user windows computed server-side | Distinct users ÷ team member count |
+| Editor & model usage | `totals_by_ide` / `totals_by_model_feature` | Share of each team's own interactions |
+| Merged & AI-touched PRs | GitHub **search** API (on demand) | See below |
+
+Assumptions worth knowing:
+
+- **Agent share is not "% of all code written by AI."** The Copilot API reports no human-authored line counts. The numerator is `agent_edit` additions, including direct file edits from both Agent and Edit mode; the denominator includes all Copilot additions (accepted completions, chat-panel copy/apply actions, inline chat and direct file edits). `chat_panel_agent_mode` copy/apply additions remain in the denominator, not the numerator. Deletions and suggestions are excluded. These are editor events, not retained or merged code, and IDE telemetry/version coverage affects them. See [LoC definitions](https://docs.github.com/en/copilot/reference/copilot-usage-metrics/lines-of-code-metrics).
+- **Both Teams and Agent Activity use the same added-lines share.** Agent Activity previously showed a changed-lines share including deletions; its other added/deleted volume charts remain unchanged in purpose. Missing added LOC produces an em dash or a chart gap, not 0% contribution.
+- **Adoption denominators are current team members**, not licensed seats. A team whose member count cannot be resolved shows an em dash rather than a misleading zero.
+- **Adoption percentages saturate at 100% as a display guard**, not a fix for membership attribution. The team aggregation filters historical activity to current members; it cannot tell which teams a user belonged to on an earlier day.
+- **Adoption numerators come from rolling windows** (7-day for ranges up to a week, 28-day otherwise), read from the last day in range. Per-day report rows expose active-user *counts*, never identities, so distinct users across an arbitrary range cannot be recomputed on the client — and exposing identities would conflict with the per-user privacy gate.
+- **Trends compare the later half of the selected range against the earlier half**, not a separately fetched preceding period. This avoids doubling every team's API cost and is labelled as such in the UI.
+- **VS Code agents-window usage is an approximation.** The API exposes `totals_by_ide` and `totals_by_feature` separately with no IDE × feature cross-product, so a user counts when they have a VS Code entry *and* agent usage on the same day.
+- **Weeks start on Monday.** Partial weeks at either end of the range are flagged in the PR chart and excluded from the rolling average.
+
+##### Pull request data and rate limits
+
+GitHub's Copilot metrics API reports pull request totals only for whole organizations and enterprises, never for teams. Upstream approaches that copy org-wide totals into a team's rows mislabel org numbers as team numbers, so this dashboard instead queries the GitHub **search** API for the team's members.
+
+- A PR counts as **AI-touched** when it was authored by the Copilot coding agent or reviewed by Copilot code review.
+- Member logins are chunked to stay under the search API's 256-character query limit, and all weeks and chunks are batched into a single GraphQL request using aliases.
+- Because search is rate limited, the panel loads **only when you click "Load PR data"**, and results are cached per team and date range (in PostgreSQL when `DATABASE_URL` is set, otherwise in memory for an hour).
+- If GitHub rate limits the request, the panel reports how many minutes to wait before retrying rather than failing silently.
+
+> [!NOTE]
+> Mock team requests use the same member-filtered per-user aggregation as live team requests. Organization and enterprise teams share the bundled per-day organization user fixture, with all fixture dates shifted together to end on the selected end date (or today). Real report dates are unchanged. Historical team queries read the preceding 27 days before filtering output to the selected range, so rolling adoption counts include earlier activity. Active-user percentages use the shared capped adoption calculation for both cards and charts.
+
+#### Team-Scoped Direct URLs
 You can link directly to a fully team-scoped dashboard — every tab (IDE metrics, chat, agents, languages, etc.) will automatically filter to that team's members only. A blue banner at the top of the page confirms the active scope and provides a quick link back to the organization view.
 
 ```
@@ -112,7 +176,7 @@ Visible to every authenticated user when any auth provider is configured (`NUXT_
 ### Billing (admin)
 Aggregate AI credit billing breakdown by model, SKU, cost center, and repository — pulled from the GitHub Billing API (`/organizations/{org}/settings/billing/ai_credit/usage` and `/enterprises/{ent}/settings/billing/ai_credit/usage`). Also includes a **per-user breakdown table** that joins the org's user list with each user's billing spend (lazy-loaded one page at a time), with "Top spenders" and "Top CLI token users" charts.
 
-**Global Top spenders:** the admin-only Billing CSV ranking covers the entire configured billing enterprise and selected period, independently of the lazy-loaded table or metrics roster. It ranks the top ten by net cost; fully discounted periods with zero net leaders are re-ranked globally by gross cost. The heading and tooltips identify the selected metric. Empty or zero-spend periods show no bars. This requires ingested CSV coverage; live billing and individual user pages are never substituted for a global ranking. The API's `metric=auto` opts into this behavior and returns the selected `metric`; explicit `netAmount`, `grossAmount`, and `credits` rankings retain their meaning.
+**Global Top spenders:** the admin-only Billing CSV ranking covers the entire configured billing enterprise and selected period, independently of the lazy-loaded table or metrics roster. It ranks the top ten by net cost; fully discounted periods with zero net leaders are re-ranked globally by gross cost. The heading and tooltips identify the selected metric. A completed CSV ingest must cover the entire selected period; otherwise the chart explains the missing coverage and links to the Admin Panel and setup instructions. A successfully ingested period with no positive spend shows no bars. The separate live billing and individual user pages are never substituted for a global ranking. The API's `metric=auto` opts into this behavior and returns the selected `metric`; explicit `netAmount`, `grossAmount`, and `credits` rankings retain their meaning.
 
 **Visibility:**
 1. **When `NUXT_GITHUB_BILLING_TOKEN` is *not* configured** — the tab is shown to every dashboard user, but renders only a configuration-help placeholder (no data is fetched). This is a discoverability aid so operators learn the feature exists.
@@ -168,6 +232,9 @@ sorting, not a new billing UI/API; virtual reports-to membership remains unavail
 
 When the cache covers the selected window, the Billing tab serves data from the DB and shows a small "Source: local cache" chip with the last-synced timestamp. When the window is partially or not covered, it falls back to the live API automatically.
 
+For a single-month window with a positive CSV quota, the admin Billing tab shows the enterprise **Monthly quota** and the selected window's **Used % of quota**. The quota is the most frequent `total_monthly_quota` across enterprise rows in the selected window (the smaller value wins ties), not a sum; this tolerates occasional inflated historical duplicate-key rows. Usage is gross `aic_quantity` in AI credits, including discounted usage, rather than native request quantities or net charges. Filters narrow usage but not the enterprise quota. Partial-month windows show partial usage against the monthly quota; multi-month windows, zero or absent quotas, and live API data omit these tiles. The CSV fixture does not establish the quota's units; this comparison assumes GitHub reports it in AI credits.
+
+
 **Triggering an ingest** (admin panel → Billing CSV ingest):
 - Pick a date range (defaults to last 30 days through today)
 - Leave **"Skip already-ingested ranges"** checked to fetch only the gaps in your selected window — re-running for an overlapping range becomes cheap
@@ -199,6 +266,12 @@ View model usage analytics including model adoption over time, chat model distri
 
 ### CSV Export Functionality
 Export your metrics data in multiple formats for further analysis or reporting. Options include summary reports, full detailed exports, and direct clipboard copying.
+
+**Table exports (CSV, opens in Excel):** User Metrics, its snapshot history, language/IDE breakdowns, model/feature lists, and raw billing line items offer **Export CSV**. They export the supplied permitted rows across local table pages, retaining search/activity filters and the active sort. User Metrics never enumerates additional server pages or expands a server response cap (including the 500-row cap where enabled); non-admin users can export only their own server-permitted row. Only displayed data columns are exported, not hidden metadata or trend buttons.
+
+The admin-only **Per-user breakdown** in Billing offers **Export all matching users CSV**. It loads billing for every matching user in the permitted Metrics API roster (not just the visible table page), following its server pagination and fetching billing in batches of at most 50 through the existing admin-checked billing endpoint. The export applies the selected sort across those matching rows after loading; the on-screen billing-column sort remains page-local. This explicit action may make many requests (each user-metrics response remains capped at 500); it does not discover users beyond the server-permitted roster or substitute enterprise-wide billing attribution. Failed batches prevent a partial/misleading download; use **Retry per-user billing** before exporting again. Changing scope, period, search, or sort during a download cancels that result.
+
+All table downloads use UTF-8 with a BOM for Excel, CRLF rows, CSV quoting, and the shared seat-export escaping helper. Untrusted text with formula prefixes (`=`, `+`, `-`, `@`, including whitespace/control prefixes), or leading tab/CR, is prefixed with an apostrophe. No `.xlsx` dependency is required. Seat exports retain their separate current-page-only scope (see below).
 
 <p align="center">
   <img width="800" alt="CSV Export Options" src="./images/csv-export-functionality.png">
@@ -281,7 +354,21 @@ In **Permitted seat details**, **Export current page (CSV)** downloads only the 
 
 The export uses the already-loaded, permission-filtered page without additional requests or access changes. It does **not** export all seats, other pages, hidden fields, anonymous summary totals, or other dashboard tables. Untrusted text is CSV-escaped; text beginning with `=`, `+`, `-`, or `@` (including whitespace/control prefixes) is prefixed with an apostrophe to prevent spreadsheet formula evaluation. Numeric zero is preserved.
 
-This is a partial export feature, not a resolution of [#448](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/448): other table exports and authoritative filtering of departed enterprise members remain outstanding. Exporting a page does not independently verify current enterprise membership.
+### Removed enterprise members: seat data is not a membership directory
+
+Investigation for [#448](https://github.com/github-copilot-resources/copilot-metrics-viewer/issues/448): the live `/api/seats` path maps GitHub's `/copilot/billing/seats` response, deduplicates enterprise users, applies permission/team filters, and paginates it; it does not maintain a separate departed-user list. GitHub [documents these endpoints as seats currently being billed](https://docs.github.com/en/rest/copilot/copilot-user-management#list-all-copilot-seat-assignments-for-an-organization), not an authoritative current enterprise membership directory. Revoking a seat can set `pending_cancellation_date` until the end of the billing cycle. Pending cancellation is therefore not proof of enterprise departure, and filtering those seats would hide legitimate billed seats. The current seat model does not preserve that cancellation date, so no inferred cancellation/membership marker is added.
+
+When historical storage is configured, `/api/seats` prefers the latest stored seat snapshot (even with live authentication). That snapshot can retain departed users until a subsequent successful seat sync replaces it. Check the source/sync freshness and GitHub's returned seats when diagnosing an example. No authoritative membership reconciliation, stale-snapshot policy, or departed-user filtering is implemented here; that part of #448 remains open and needs a concrete reproduction and membership/source semantics before changing totals.
+
+## Billing table sorting
+
+When billing and user metrics have been imported, the per-user billing table sorts **stored per-user totals before pagination** in PostgreSQL. Credits, Gross $, Net $, and Models include all stored items/models for each canonical login, including configured `NUXT_BILLING_USER_ALIASES`. Pages contain 10, 25, or 50 users; users without a stored billing row show **No stored billing data**, not zero.
+
+The sorted dataset is the **stored usage roster**, not every enterprise identity or the global top-spenders chart. User/CLI token dates follow the dashboard's usage window (or the latest 28 stored days); billing dates follow the selected billing month or date range. Organization queries restrict billing to that organization. Team queries use the existing published membership snapshot, including inactive members; unavailable/stale membership disables stored sorting rather than broadening the scope. Reports-to groups retain the existing User/Token sorting and lazy billing loading.
+
+The table displays the selected billing dates and **Last imported** (the latest successful import overlapping those dates). That timestamp is informational: it does not certify complete imports, matched identities, current membership, or live GitHub freshness. No complete daily usage coverage or identity-match guarantee is required. Database-configured deployments can open the same admin-gated table without a live billing token.
+
+Without stored billing for the selected scope/period, billing-column sorting is disabled with an import hint. User and Tokens sorting remains available, and live billing is loaded only for the visible page. Failed or pending requests are never shown as zero. The stored page endpoint (`/api/billing-user-page`) uses the existing billing admin gate and does not call GitHub or download a full roster.
 
 ## Advanced Features
 
@@ -383,6 +470,8 @@ NUXT_PUBLIC_IS_DATA_MOCKED=false
 
 Specifies the GitHub Personal Access Token utilized for **metrics** API requests. Generate this token with the following permissions: _Read access to members_, _organization copilot metrics_, and _organization copilot seat management_.
 
+The Teams tab's weekly merged-PR report also needs read access to the organization's repositories (classic PAT: `repo`; fine-grained PAT: _Pull requests: Read-only_ on all repositories). Without it, that report shows an access error; the rest of the dashboard is unaffected.
+
 This token does **not** need billing scopes — billing has its own dedicated token (see `NUXT_GITHUB_BILLING_TOKEN` below). Keeping the two separate means metrics can keep using a fine-grained PAT or GitHub App, while only billing requires a classic PAT.
 
 > [!IMPORTANT]
@@ -406,6 +495,17 @@ Requirements:
 ````
 NUXT_GITHUB_BILLING_TOKEN=ghp_classic_pat_with_manage_billing_enterprise
 ````
+
+#### AI Chat (OpenAI-compatible endpoint)
+
+Optional. Enable the chat assistant with `NUXT_PUBLIC_ENABLE_AI_CHAT=true`. It calls any OpenAI-compatible `/chat/completions` endpoint (OpenAI, Azure OpenAI `/openai/v1`, Ollama, LiteLLM, OpenRouter, ...) with an API key. The GitHub Models API is retired and no longer used; `NUXT_AI_TOKEN` and the per-user "personal token" option were removed.
+
+| Variable | Default | Description |
+|---|---|---|
+| `NUXT_AI_API_KEY` | _(none)_ | API key, sent as `Authorization: Bearer`. Server-only. Chat returns a setup message until it is set. |
+| `NUXT_AI_BASE_URL` | `https://api.openai.com/v1` | Base URL; `/chat/completions` is appended. Server config only, never taken from requests. |
+| `NUXT_AI_MODEL` | `gpt-4o` | Model or deployment name. |
+| `NUXT_AI_MAX_TOOL_ROUNDS` | `5` | Max tool-calling iterations per question. |
 
 #### NUXT_BILLING_ENTERPRISE
 

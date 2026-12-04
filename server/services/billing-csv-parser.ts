@@ -20,11 +20,12 @@
  *   - We do NOT validate the SKU enum — accept whatever GitHub emits
  *     (new SKUs will appear as the API evolves; we don't want hard-coded lists
  *     to drop rows silently).
- *   - We DO require the column ORDER above, because GitHub's CSV is
- *     positional. If the header re-orders columns we throw — better to fail
- *     loudly than mis-map an `amount` column.
- *   - Optional input, output, cache_read and cache_write columns after the
- *     required prefix are mapped by name. Unknown extra columns are ignored.
+ *   - We require every column above by NAME but not by position: GitHub has
+ *     added columns mid-header before (e.g. `user_id` after `username`), so
+ *     positional mapping would mis-assign amounts. Missing required columns
+ *     throw; unknown extra columns are ignored.
+ *   - Optional input, output, cache_read and cache_write columns are mapped by
+ *     name too.
  */
 
 export interface ParsedBillingRow {
@@ -110,17 +111,15 @@ export function parseBillingCsv(csv: string): ParsedBillingRow[] {
 }
 
 function validateHeader(header: string[]): void {
-  // We require the FIRST 17 columns to be exactly our expected set, in order.
-  // Extra trailing columns are tolerated (future GitHub additions won't break us).
-  for (let i = 0; i < REQUIRED_COLUMNS.length; i++) {
-    const expected = REQUIRED_COLUMNS[i];
-    const got = header[i];
-    if (got !== expected) {
-      throw new BillingCsvParseError(
-        `Header column ${i + 1}: expected "${expected}", got "${got}". ` +
-        `Full header: ${header.join(',')}`,
-      );
-    }
+  // Columns are mapped by name, so GitHub can add columns anywhere (e.g.
+  // `user_id` after `username`) without breaking us. Only missing required
+  // columns are an error.
+  const missing = REQUIRED_COLUMNS.filter(c => !header.includes(c));
+  if (missing.length > 0) {
+    throw new BillingCsvParseError(
+      `Missing required column(s): ${missing.join(', ')}. ` +
+      `Full header: ${header.join(',')}`,
+    );
   }
 }
 

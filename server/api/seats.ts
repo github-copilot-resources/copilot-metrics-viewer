@@ -1,3 +1,4 @@
+import { emitAuditEvent } from '../utils/audit';
 import { createLogger } from '../utils/logger';
 import { Seat } from "@/model/Seat";
 import { readFileSync } from 'fs';
@@ -169,11 +170,21 @@ async function restrictSeatsAndPaginate(
   return { ...paginateSeats(restricted, page, perPage), summary };
 }
 
-export default defineEventHandler(async (event) => {
+async function handleSeats(event: H3Event) {
 
   const logger = createLogger('seats', event.context);
   const query = getQuery(event);
   const options = Options.fromQuery(query);
+
+  const auditDetails = {
+    target: options.githubOrg || options.githubEnt || 'unknown',
+    detail: { scope: options.scope, team: options.githubTeam },
+  };
+  const auditViewed = async <T>(result: T | Promise<T>): Promise<T> => {
+    const data = await result;
+    await emitAuditEvent('seats.viewed', { action: 'view', outcome: 'allow', ...auditDetails }, event);
+    return data;
+  };
 
   // GDPR / issue #398 — non-admins may only query teams they belong to.
   // No-op for admins, PAT-mode operators, and queries without ?githubTeam.
@@ -206,7 +217,7 @@ export default defineEventHandler(async (event) => {
       seatsData = filterSeatsByTeamMembers(seatsData, mockMembers);
     }
     logger.info('Using mocked data');
-    return restrictSeatsAndPaginate(event, seatsData, uiPage, uiPerPage, { isMocked: true });
+    return auditViewed(restrictSeatsAndPaginate(event, seatsData, uiPage, uiPerPage, { isMocked: true }));
   }
 
   if (!event.context.headers?.has('Authorization')) {
@@ -225,7 +236,7 @@ export default defineEventHandler(async (event) => {
       const identifier = options.githubOrg  || options.githubEnt || '';
       const stored = identifier ? await getLatestSeats(scope, identifier) : null;
       const seats  = stored ? deduplicateSeats(stored) : [];
-      return restrictSeatsAndPaginate(event, seats, uiPage, uiPerPage);
+      return auditViewed(restrictSeatsAndPaginate(event, seats, uiPage, uiPerPage));
     }
     logger.error('No Authentication provided');
     throw createError({ statusCode: 401, statusMessage: 'No Authentication provided' });
@@ -244,7 +255,7 @@ export default defineEventHandler(async (event) => {
           const teamMembers = await fetchAllTeamMembers(options, event.context.headers);
           seats = filterSeatsByTeamMembers(seats, teamMembers);
         }
-        return restrictSeatsAndPaginate(event, seats, uiPage, uiPerPage);
+        return auditViewed(restrictSeatsAndPaginate(event, seats, uiPage, uiPerPage));
       }
       logger.info('No seats in storage yet, falling back to live API');
     }
@@ -313,7 +324,7 @@ export default defineEventHandler(async (event) => {
     const pageSeats  = deduped.slice(localOffset, localOffset + uiPerPage);
     // Reached only for admin callers (non-admins fall through to the fetch-all
     // branch above via isOrgOnly = ... && callerIsAdmin).
-    return {
+    return auditViewed({
       seats: pageSeats,
       total_seats: totalSeats,
       page: uiPage,
@@ -323,7 +334,7 @@ export default defineEventHandler(async (event) => {
       summary: parseSeatsSummary({
         assigned: totalSeats, never_used: null, inactive_7: null, inactive_30: null,
       })!,
-    } satisfies SeatsApiResponse;
+    } satisfies SeatsApiResponse);
   }
 
   // ── Enterprise / team scopes: fetch all pages, then paginate in memory ────
@@ -355,5 +366,23 @@ export default defineEventHandler(async (event) => {
   let deduplicatedSeats = deduplicateSeats(seatsData);
   deduplicatedSeats = filterSeatsByTeamMembers(deduplicatedSeats, teamMembers);
 
-  return restrictSeatsAndPaginate(event, deduplicatedSeats, uiPage, uiPerPage);
-})
+  return auditViewed(restrictSeatsAndPaginate(event, deduplicatedSeats, uiPage, uiPerPage));
+}
+
+export default defineEventHandler(async (event) => {
+  try {
+    return await handleSeats(event);
+  } catch (error) {
+    const status = (error as { statusCode?: number })?.statusCode;
+    if (status === 401 || status === 403) {
+      const options = Options.fromQuery(getQuery(event));
+      await emitAuditEvent('seats.denied', {
+        action: 'view',
+        outcome: 'deny',
+        target: options.githubOrg || options.githubEnt || 'unknown',
+        detail: { scope: options.scope, team: options.githubTeam },
+      }, event);
+    }
+    throw error;
+  }
+});

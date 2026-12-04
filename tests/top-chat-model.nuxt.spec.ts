@@ -5,6 +5,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { ref } from 'vue'
 import MetricsViewer from '../app/components/MetricsViewer.vue'
 import MyUsageViewer from '../app/components/MyUsageViewer.vue'
+import AgentModeViewer from '../app/components/AgentModeViewer.vue'
 import type { ReportDayTotals, UserTotals } from '../server/services/github-copilot-usage-api'
 
 const { mockUseFetch } = vi.hoisted(() => ({
@@ -212,5 +213,32 @@ describe('top chat model selection', () => {
       .find(tile => tile.text().includes('Most used chat model'))
     expect(modelTile?.find('.kpi-value').text()).toBe('gpt-4.1')
     expect(report).toEqual(snapshot)
+  })
+
+  it('distinguishes the reported others bucket from remaining models in the daily chart', async () => {
+    const viewer = await mountSuspended(AgentModeViewer, {
+      props: {
+        originalMetrics: [],
+        dateRange: { since: '2026-07-01', until: '2026-07-01' },
+        reportData: [reportDay([
+          modelFeature('others', 50),
+          modelFeature('model-a', 40),
+          modelFeature('model-b', 30),
+          modelFeature('model-c', 20),
+          modelFeature('model-d', 10),
+          modelFeature('model-e', 5),
+          modelFeature('model-f', 5),
+        ])],
+      },
+      global: { stubs: { LineChart: true, BarChart: true, Doughnut: true } },
+    })
+    wrappers.push(viewer)
+
+    const chart = (viewer.vm as unknown as {
+      modelUsagePerDayChartData: { datasets: Array<{ label: string; data: number[] }> }
+    }).modelUsagePerDayChartData
+    expect(chart.datasets.find(dataset => dataset.label === 'others')?.data).toEqual([31.25])
+    expect(chart.datasets.find(dataset => dataset.label === 'Remaining models')?.data).toEqual([6.25])
+    expect(chart.datasets.map(dataset => dataset.label)).not.toContain('Other')
   })
 })

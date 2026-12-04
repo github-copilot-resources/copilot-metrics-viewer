@@ -30,6 +30,7 @@ import { createLogger } from '../utils/logger';
 
 import { Options } from '@/model/Options';
 import { requireUsageAdmin } from '../utils/usage-admin';
+import { emitAuditEvent } from '../utils/audit';
 import { buildBillingApiUrl } from '../utils/billing-url';
 import type { BillingCreditsResponse, BillingUsageItem } from './billing-credits.get';
 import {
@@ -95,6 +96,26 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     });
   }
 
+  const auditViewed = async (result: BillingCreditsResponse): Promise<BillingCreditsResponse> => {
+    await emitAuditEvent('billing.per_user.viewed', {
+      action: 'view',
+      outcome: 'allow',
+      target: options.githubOrg || options.githubEnt || 'unknown',
+      detail: {
+        scope: options.scope,
+        requestedLogins,
+        requestedCount: requestedLogins.length,
+        year: query.year,
+        month: query.month,
+        day: query.day,
+        model: query.model,
+        product: query.product,
+        costCenterId: query.cost_center_id,
+      },
+    }, event);
+    return result;
+  };
+
   // ── DB-first read path (Phase B) ───────────────────────────────────────────
   // Same coverage check as /api/billing-credits: if a completed CSV ingest
   // job covers the requested window, serve the per-user aggregate from
@@ -123,10 +144,13 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
           setResponseHeader(event, 'X-Data-Source-Synced-At', decision.lastIngestAt);
         }
         setResponseHeader(event, 'X-Data-Source-Reason', decision.reason);
-        return await aggregateForBillingByUser(dbEnterprise, window, requestedLogins, {
+        const result = await aggregateForBillingByUser(dbEnterprise, window, requestedLogins, {
           model: query.model ? String(query.model) : undefined,
           sku: query.sku ? String(query.sku) : undefined,
         });
+        const storedLogins = new Set(result.usageItems.map(item => item.user?.toLowerCase()));
+        return auditViewed({ ...result, missingStoredLogins: requestedLogins.filter(login => !storedLogins.has(login.toLowerCase())) });
+
       }
       setResponseHeader(event, 'X-Data-Source', 'live');
       setResponseHeader(event, 'X-Data-Source-Reason', decision.reason);
@@ -250,13 +274,13 @@ export default defineEventHandler(async (event): Promise<BillingCreditsResponse>
     });
   }
 
-  return {
+  return auditViewed({
     timePeriod,
     organization: orgSlug,
     enterprise: entSlug,
     identityReconciliation: 'unknown',
     usageItems: tagged,
-  } as BillingCreditsResponse;
+  } as BillingCreditsResponse);
 });
 
 function parseLogins(raw: unknown): string[] {
