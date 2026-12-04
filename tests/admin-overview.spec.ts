@@ -4,18 +4,16 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import type { H3Event } from 'h3'
 
 // ── Nitro global stubs ───────────────────────────────────────────────────────
-;(globalThis as any).defineEventHandler = (h: any) => h
-;(globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-  const err: any = new Error(statusMessage)
-  err.statusCode = statusCode
-  return err
-}
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+  Object.assign(new Error(statusMessage), { statusCode }))
 let _query: Record<string, string> = {}
-;(globalThis as any).getQuery = () => _query
-;(globalThis as any).readBody = async (_e: any) => _body
-;(globalThis as any).useRuntimeConfig = () => ({ public: { version: '3.7.2' } })
+vi.stubGlobal('getQuery', () => _query)
+vi.stubGlobal('readBody', async () => _body)
+vi.stubGlobal('useRuntimeConfig', () => ({ public: { version: '3.7.2' } }))
 
 let _body: Record<string, unknown> = {}
 function setQuery(q: Record<string, string>) { _query = q }
@@ -24,15 +22,15 @@ function setBody(b: Record<string, unknown>) { _body = b }
 // ── Mocks ────────────────────────────────────────────────────────────────────
 const mockPoolQuery = vi.fn()
 vi.mock('../server/storage/db', () => ({
-  getPool: () => ({ query: (...args: any[]) => mockPoolQuery(...args) }),
+  getPool: () => ({ query: (...args: unknown[]) => mockPoolQuery(...args) }),
   isDbConfigured: () => !!process.env.DATABASE_URL,
 }))
 
 const mockGetFailedSyncsForScope = vi.fn()
 const mockGetPendingSyncsForScope = vi.fn()
 vi.mock('../server/storage/sync-storage', () => ({
-  getFailedSyncsForScope: (...args: any[]) => mockGetFailedSyncsForScope(...args),
-  getPendingSyncsForScope: (...args: any[]) => mockGetPendingSyncsForScope(...args),
+  getFailedSyncsForScope: (...args: unknown[]) => mockGetFailedSyncsForScope(...args),
+  getPendingSyncsForScope: (...args: unknown[]) => mockGetPendingSyncsForScope(...args),
   getPendingSyncs: vi.fn(async () => []),
   getFailedSyncs: vi.fn(async () => []),
 }))
@@ -43,21 +41,21 @@ const mockSyncMetricsForDateRange = vi.fn()
 const mockSyncGaps = vi.fn()
 const mockSyncBulk = vi.fn()
 vi.mock('../server/services/sync-service', () => ({
-  getSyncStats: (...args: any[]) => mockGetSyncStats(...args),
-  syncMetricsForDate: (...args: any[]) => mockSyncMetricsForDate(...args),
-  syncMetricsForDateRange: (...args: any[]) => mockSyncMetricsForDateRange(...args),
-  syncGaps: (...args: any[]) => mockSyncGaps(...args),
-  syncBulk: (...args: any[]) => mockSyncBulk(...args),
+  getSyncStats: (...args: unknown[]) => mockGetSyncStats(...args),
+  syncMetricsForDate: (...args: unknown[]) => mockSyncMetricsForDate(...args),
+  syncMetricsForDateRange: (...args: unknown[]) => mockSyncMetricsForDateRange(...args),
+  syncGaps: (...args: unknown[]) => mockSyncGaps(...args),
+  syncBulk: (...args: unknown[]) => mockSyncBulk(...args),
 }))
 
 vi.mock('../server/services/github-copilot-usage-api-mock', () => ({
   isMockMode: () => false,
 }))
 
-function makeEvent(withAuth = true): any {
+function makeEvent(withAuth = true): H3Event {
   const headers = new Headers()
   if (withAuth) headers.set('Authorization', 'Bearer test')
-  return { context: { headers }, node: { req: { url: '/api/admin/overview' } } }
+  return { context: { headers }, node: { req: { url: '/api/admin/overview' } } } as unknown as H3Event
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────

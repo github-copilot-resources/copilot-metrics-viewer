@@ -196,7 +196,7 @@
             <v-card variant="outlined" class="pa-3 flex-grow-1">
               <div class="text-subtitle-1 font-weight-bold">IDE daily active users</div>
               <div class="text-caption text-medium-emphasis mb-2">Unique users who used Copilot on a given day, either via chat or code completions · <span class="font-italic">Shaded columns = weekends</span></div>
-              <div style="height:220px"><Line :data="ideDauChartData" :options="dauWauOptions ?? integerYOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
+              <div style="height:220px"><LineChart :data="ideDauChartData" :options="dauWauOptions ?? integerYOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
             </v-card>
           </v-col>
 
@@ -204,7 +204,7 @@
             <v-card variant="outlined" class="pa-3 flex-grow-1">
               <div class="text-subtitle-1 font-weight-bold">IDE weekly active users</div>
               <div class="text-caption text-medium-emphasis mb-2">Unique users who used Copilot in a given week, either via chat or code completions · <span class="font-italic">Shaded columns = weekends</span></div>
-              <div style="height:220px"><Line :data="ideWauChartData" :options="dauWauOptions ?? integerYOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
+              <div style="height:220px"><LineChart :data="ideWauChartData" :options="dauWauOptions ?? integerYOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
             </v-card>
           </v-col>
 
@@ -216,7 +216,7 @@
                 <strong>Monthly active users</strong> = anyone who used any Copilot feature at least once in the past 28 days (IDE completions, chat, agent mode, CLI, PR summaries).
                 Daily and weekly counts use shorter rolling windows. · <span class="font-italic">Shaded columns = weekends</span>
               </div>
-              <div style="height:220px"><Line :data="activeUsersOverTimeChartData" :options="integerYOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
+              <div style="height:220px"><LineChart :data="activeUsersOverTimeChartData" :options="integerYOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
             </v-card>
           </v-col>
 
@@ -225,7 +225,7 @@
             <v-card variant="outlined" class="pa-3 flex-grow-1">
               <div class="text-subtitle-1 font-weight-bold">Feature Usage Over Time</div>
               <div class="text-caption text-medium-emphasis mb-2">User-initiated interactions per feature per day — covers all Copilot features: IDE chat, agent mode, edit mode, inline chat, CLI, PR summaries, and more · <span class="font-italic">Shaded columns = weekends</span></div>
-              <div style="height:240px"><Line :data="featureUsageOverTimeChartData" :options="compactChartOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
+              <div style="height:240px"><LineChart :data="featureUsageOverTimeChartData" :options="compactChartOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
             </v-card>
           </v-col>
 
@@ -243,7 +243,7 @@
             <v-card variant="outlined" class="pa-3 flex-grow-1">
               <div class="text-subtitle-1 font-weight-bold">Average chat requests per active user</div>
               <div class="text-caption text-medium-emphasis mb-2">User-initiated requests across all chat modes, excluding code completions · <span class="font-italic">Shaded columns = weekends</span></div>
-              <div style="height:220px"><Line :data="avgChatReqChartData" :options="compactChartOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
+              <div style="height:220px"><LineChart :data="avgChatReqChartData" :options="compactChartOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
             </v-card>
           </v-col>
 
@@ -260,7 +260,7 @@
             <v-card variant="outlined" class="pa-3 flex-grow-1">
               <div class="text-subtitle-1 font-weight-bold">Code completions</div>
               <div class="text-caption text-medium-emphasis mb-2">Inline code suggestions shown and accepted · <span class="font-italic">Shaded columns = weekends</span></div>
-              <div style="height:220px"><Line :data="totalSuggestionsAndAcceptanceChartData" :options="compactChartOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
+              <div style="height:220px"><LineChart :data="totalSuggestionsAndAcceptanceChartData" :options="compactChartOptions" :plugins="[gradientFillPlugin, weekendPlugin]" /></div>
             </v-card>
           </v-col>
 
@@ -268,7 +268,7 @@
             <v-card variant="outlined" class="pa-3 flex-grow-1">
               <div class="text-subtitle-1 font-weight-bold">Code completions acceptance rate</div>
               <div class="text-caption text-medium-emphasis mb-2">Percentage of shown inline completions that were accepted · <span class="font-italic">Shaded columns = weekends</span></div>
-              <div style="height:220px"><Bar :data="acceptanceRateByCountChartData" :options="percentageChartOptions" :plugins="[weekendPlugin]" /></div>
+              <div style="height:220px"><Chart type="bar" :data="acceptanceRateByCountChartData" :options="percentageChartOptions" :plugins="[weekendPlugin]" /></div>
             </v-card>
           </v-col>
 
@@ -294,10 +294,11 @@ import {
   Title,
   Tooltip,
   Legend,
-  Filler
+  Filler,
+  type ChartDataset
 } from 'chart.js'
 
-import { Line, Bar } from 'vue-chartjs'
+import { Chart, Line as LineChart, Bar } from 'vue-chartjs'
 
 ChartJS.register(
   CategoryScale,
@@ -314,7 +315,7 @@ ChartJS.register(
 // System font + slightly larger tick labels to match GitHub dashboard
 ChartJS.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif';
 ChartJS.defaults.font.size = 12;
-ChartJS.defaults.plugins.legend.labels.font = { size: 12 } as any;
+ChartJS.defaults.plugins.legend.labels.font = { size: 12 };
 
 function formatCompact(n: number): string { return fmtCompact(n); }
 
@@ -338,7 +339,7 @@ function featureLabel(key: string) {
 
 export default defineComponent({
   name: 'MetricsViewer',
-  components: { Line, Bar },
+  components: { Chart, LineChart, Bar },
   props: {
     metrics: {
       type: Array as PropType<Metrics[]>,
@@ -375,8 +376,8 @@ export default defineComponent({
     const totalChatRequests = ref(0);
 
     // ── Legacy completion charts ──────────────────────────────────────────
-    const acceptanceRateByCountChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const totalSuggestionsAndAcceptanceChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const acceptanceRateByCountChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const totalSuggestionsAndAcceptanceChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
 
     // ── Trend arrows for KPI tiles ────────────────────────────────────────
     interface TrendInfo { icon: string; color: string; label: string }
@@ -394,14 +395,14 @@ export default defineComponent({
     }
 
     // ── New charts from reportData ────────────────────────────────────────
-    const ideDauChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const ideWauChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const dauWauOptions = ref<any>(null); // shared y-axis scale for DAU + WAU
-    const activeUsersOverTimeChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const featureUsageOverTimeChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const featureActivityChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const avgChatReqChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const requestsPerModeChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const ideDauChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const ideWauChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const dauWauOptions = ref<(typeof integerYOptions & { scales: { y: { suggestedMax: number } } }) | null>(null); // shared y-axis scale for DAU + WAU
+    const activeUsersOverTimeChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const featureUsageOverTimeChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const featureActivityChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const avgChatReqChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const requestsPerModeChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
     // Language charts moved to BreakdownComponent (Languages tab)
     // ── Chart options ─────────────────────────────────────────────────────
     const xTicks = { ticks: { maxTicksLimit: 14 } };
@@ -440,7 +441,7 @@ export default defineComponent({
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index' as const, intersect: false },
-      scales: { x: xTicks, y: { beginAtZero: true, max: 120, ticks: { callback: (v: any) => `${v}%` } } },
+      scales: { x: xTicks, y: { beginAtZero: true, max: 120, ticks: { callback: (v: string | number) => `${v}%` } } },
       plugins: { legend: { position: 'bottom' as const } },
     };
 

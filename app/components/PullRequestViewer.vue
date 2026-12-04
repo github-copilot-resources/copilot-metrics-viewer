@@ -13,12 +13,14 @@
         <v-divider vertical class="mx-2 hidden-sm-and-down" />
         <div class="d-flex flex-column gap-1 flex-shrink-0">
           <div class="text-caption text-medium-emphasis font-weight-medium mb-1">LEARN MORE</div>
-          <a href="https://docs.github.com/en/copilot/using-github-copilot/github-copilot-in-github-com/collaborating-with-pull-requests-using-copilot" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/using-github-copilot/github-copilot-in-github-com/collaborating-with-pull-requests-using-copilot" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Copilot for Pull Requests</span>
           </a>
-          <a href="https://docs.github.com/en/copilot/using-github-copilot/code-review/using-copilot-code-review" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/using-github-copilot/code-review/using-copilot-code-review" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Copilot code review</span>
@@ -118,7 +120,7 @@
               <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">Pull Request Activity Over Time</v-card-title>
               <v-card-text>
                 <div style="height:280px">
-                  <Line :data="prActivityChartData" :options="lineOpts" :plugins="plugins" />
+                  <LineChart :data="prActivityChartData" :options="lineOpts" :plugins="plugins" />
                 </div>
               </v-card-text>
             </v-card>
@@ -140,7 +142,7 @@
               <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">Review Suggestions</v-card-title>
               <v-card-text>
                 <div style="height:280px">
-                  <Line :data="reviewSuggestionsChartData" :options="lineOpts" :plugins="plugins" />
+                  <LineChart :data="reviewSuggestionsChartData" :options="lineOpts" :plugins="plugins" />
                 </div>
               </v-card-text>
             </v-card>
@@ -158,10 +160,10 @@
 <script lang="ts">
 import { defineComponent, ref, toRef, watchEffect, type PropType } from 'vue';
 import type { ReportDayTotals } from '../../server/services/github-copilot-usage-api';
-import { Line, Bar } from 'vue-chartjs';
+import { Line as LineChart, Bar } from 'vue-chartjs';
 import {
   Chart as ChartJS, CategoryScale, LinearScale,
-  PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler
+  PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler, type ChartDataset
 } from 'chart.js';
 import { PALETTE, weekendPlugin, gradientFillPlugin, makeLineOptions, makeBarOptions } from '@/utils/chartPlugins';
 
@@ -169,7 +171,7 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineEleme
 
 export default defineComponent({
   name: 'PullRequestViewer',
-  components: { Line, Bar },
+  components: { LineChart, Bar },
   props: {
     reportData: { type: Array as PropType<ReportDayTotals[]>, required: true },
     dateRangeDescription: { type: String, default: 'Over the last 28 days' }
@@ -180,9 +182,9 @@ export default defineComponent({
     const totalMerged = ref(0);
     const totalCreatedByCopilot = ref(0);
     const hasPrData = ref(false);
-    const prActivityChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const copilotPrChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const reviewSuggestionsChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const prActivityChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
+    const copilotPrChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const reviewSuggestionsChartData = ref<{ labels: string[]; datasets: ChartDataset<'line', number[]>[] }>({ labels: [], datasets: [] });
 
     const plugins = [weekendPlugin, gradientFillPlugin];
     const lineOpts = makeLineOptions({ scales: { x: { ticks: { maxTicksLimit: 14 } }, y: { beginAtZero: true, min: 0 } } });

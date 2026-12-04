@@ -13,12 +13,14 @@
         <v-divider vertical class="mx-2 hidden-sm-and-down" />
         <div class="d-flex flex-column gap-1 flex-shrink-0">
           <div class="text-caption text-medium-emphasis font-weight-medium mb-1">LEARN MORE</div>
-          <a href="https://docs.github.com/en/copilot/managing-copilot/managing-copilot-for-your-enterprise/managing-copilot-licenses-for-your-enterprise" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/managing-copilot/managing-copilot-for-your-enterprise/managing-copilot-licenses-for-your-enterprise" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Managing Copilot licenses</span>
           </a>
-          <a href="https://docs.github.com/en/copilot/managing-copilot/managing-copilot-for-your-organization/reviewing-activity-related-to-github-copilot-in-your-organization" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/managing-copilot/managing-copilot-for-your-organization/reviewing-activity-related-to-github-copilot-in-your-organization" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Reviewing Copilot activity</span>
@@ -120,7 +122,7 @@
             <v-card-title class="text-subtitle-1 font-weight-medium pt-3 px-4">Seat Count History</v-card-title>
             <v-card-subtitle class="px-4 pb-2">Daily snapshots collected by the sync job</v-card-subtitle>
             <v-card-text>
-              <Line :data="historyChartData" :options="historyChartOptions" />
+              <LineChart :data="historyChartData" :options="historyChartOptions" />
             </v-card-text>
           </v-card>
         </v-col>
@@ -188,7 +190,7 @@ import type { SeatsSummary } from '#shared/utils/anonymous-kpis';
 import type { Seat } from '@/model/Seat';
 import type { SeatHistoryEntry } from '../../server/storage/seats-storage';
 import { convertSeatPageToCSV, downloadCSV } from '@/utils/csvExport';
-import { Line } from 'vue-chartjs';
+import { Line as LineChart } from 'vue-chartjs';
 import {
   Chart as ChartJS,
   ArcElement,
@@ -216,7 +218,7 @@ ChartJS.register(
 
 export default defineComponent({
   name: 'SeatsAnalysisViewer',
-  components: { Line },
+  components: { LineChart },
   props: {
     summary: {
       type: Object as PropType<SeatsSummary | null>,
@@ -224,7 +226,6 @@ export default defineComponent({
     },
     seats: {
       type: Array as PropType<Seat[]>,
-      required: true,
       default: () => []
     },
     /** Total seats count from the API (may be larger than seats.length on paginated responses) */

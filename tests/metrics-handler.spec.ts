@@ -8,15 +8,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import type { H3Event } from 'h3'
 
 // ── Nitro global stubs (must be installed before any import of the handler) ────
-;(globalThis as any).defineEventHandler = (h: any) => h
-;(globalThis as any).getQuery = (_event: any) => _mockQuery
-;(globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-  const err: any = new Error(statusMessage)
-  err.statusCode = statusCode
-  return err
-}
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('getQuery', () => _mockQuery)
+vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+  Object.assign(new Error(statusMessage), { statusCode }))
 
 let _mockQuery: Record<string, string> = {}
 function setQuery(q: Record<string, string>) { _mockQuery = q }
@@ -25,12 +23,12 @@ function setQuery(q: Record<string, string>) { _mockQuery = q }
 
 const mockGetMetricsDataV2 = vi.fn()
 vi.mock('../server/utils/metrics-util-v2', () => ({
-  getMetricsDataV2: (...args: any[]) => mockGetMetricsDataV2(...args),
+  getMetricsDataV2: (...args: unknown[]) => mockGetMetricsDataV2(...args),
 }))
 
 const mockRequireTeamMembershipOrAdmin = vi.fn()
 vi.mock('../server/utils/team-membership', () => ({
-  requireTeamMembershipOrAdmin: (...args: any[]) => mockRequireTeamMembershipOrAdmin(...args),
+  requireTeamMembershipOrAdmin: (...args: unknown[]) => mockRequireTeamMembershipOrAdmin(...args),
 }))
 
 const mockFetchAllTeamMembers = vi.fn()
@@ -57,7 +55,7 @@ function makeUsageItem(day: string) {
 }
 
 function makeEvent() {
-  return { context: { headers: new Headers() }, node: { req: { url: '/api/metrics' } } }
+  return { context: { headers: new Headers() }, node: { req: { url: '/api/metrics' } } } as unknown as H3Event
 }
 
 const ORIG_MOCKED = process.env.NUXT_PUBLIC_IS_DATA_MOCKED
@@ -81,7 +79,7 @@ describe('/api/metrics handler', () => {
     mockGetMetricsDataV2.mockResolvedValue({ metrics: usage, reportData })
 
     const { default: handler } = await import('../server/api/metrics')
-    const result: any = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(result).toHaveProperty('metrics')
     expect(result).toHaveProperty('usage')
@@ -95,7 +93,7 @@ describe('/api/metrics handler', () => {
     mockGetMetricsDataV2.mockResolvedValue({ metrics: [], reportData: [] })
     mockFetchAllTeamMembers.mockResolvedValue([{ login: 'octocat' }])
     const { default: handler } = await import('../server/api/metrics')
-    const result = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
     expect(mockFetchAllTeamMembers).toHaveBeenCalledWith(
       expect.objectContaining({ isDataMocked: true }),
@@ -114,9 +112,9 @@ describe('/api/metrics handler', () => {
     mockGetMetricsDataV2.mockResolvedValue({ metrics: usage, reportData: [] })
 
     const { default: handler } = await import('../server/api/metrics')
-    const result: any = await handler(makeEvent() as any)
+    const result = await handler(makeEvent())
 
-    const days = result.metrics.map((m: any) => m.day)
+    const days = result.metrics.map(m => m.day)
     expect(days).toEqual([...days].sort())
   })
 
@@ -125,7 +123,7 @@ describe('/api/metrics handler', () => {
     mockGetMetricsDataV2.mockResolvedValue({ metrics: [], reportData: [] })
 
     const { default: handler } = await import('../server/api/metrics')
-    await handler(makeEvent() as any)
+    await handler(makeEvent())
 
     expect(mockRequireTeamMembershipOrAdmin).toHaveBeenCalledWith(
       expect.anything(),
@@ -136,27 +134,25 @@ describe('/api/metrics handler', () => {
   })
 
   it('rethrows H3 errors with the original statusCode', async () => {
-    const h3Error: any = new Error('Not Found')
-    h3Error.statusCode = 404
+    const h3Error = Object.assign(new Error('Not Found'), { statusCode: 404 })
     mockGetMetricsDataV2.mockRejectedValue(h3Error)
 
     const { default: handler } = await import('../server/api/metrics')
-    await expect(handler(makeEvent() as any)).rejects.toMatchObject({ statusCode: 404 })
+    await expect(handler(makeEvent())).rejects.toMatchObject({ statusCode: 404 })
   })
 
   it('wraps unexpected errors with statusCode 500', async () => {
     mockGetMetricsDataV2.mockRejectedValue(new Error('boom'))
 
     const { default: handler } = await import('../server/api/metrics')
-    await expect(handler(makeEvent() as any)).rejects.toMatchObject({ statusCode: 500 })
+    await expect(handler(makeEvent())).rejects.toMatchObject({ statusCode: 500 })
   })
 
   it('gates access via requireTeamMembershipOrAdmin and propagates 403', async () => {
-    const forbidden: any = new Error('Forbidden')
-    forbidden.statusCode = 403
+    const forbidden = Object.assign(new Error('Forbidden'), { statusCode: 403 })
     mockRequireTeamMembershipOrAdmin.mockRejectedValue(forbidden)
 
     const { default: handler } = await import('../server/api/metrics')
-    await expect(handler(makeEvent() as any)).rejects.toMatchObject({ statusCode: 403 })
+    await expect(handler(makeEvent())).rejects.toMatchObject({ statusCode: 403 })
   })
 })

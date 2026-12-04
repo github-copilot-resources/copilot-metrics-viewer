@@ -86,6 +86,7 @@
           :class="['ai-chat-message', msg.role === 'user' ? 'ai-chat-message-user' : 'ai-chat-message-assistant']"
         >
           <div class="ai-chat-bubble">
+            <!-- eslint-disable-next-line vue/no-v-html -- formatMarkdown escapes HTML before applying formatting. -->
             <div v-if="msg.role === 'assistant'" class="ai-chat-bubble-content" v-html="formatMarkdown(msg.content)" />
             <div v-else class="ai-chat-bubble-content">{{ msg.content }}</div>
           </div>

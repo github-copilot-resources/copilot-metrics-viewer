@@ -58,7 +58,7 @@ test.describe('Storage Pipeline @storage', () => {
   test('dashboard loads metrics from DB', async ({ browser }) => {
     const page = await browser.newPage();
 
-    let metricsResponseBody: any = null;
+    let metricsResponseBody: unknown = null;
     page.on('response', async (response) => {
       if (response.url().includes('/api/metrics') && response.status() === 200) {
         try {
@@ -79,6 +79,7 @@ test.describe('Storage Pipeline @storage', () => {
     // Verify response shape
     expect(metricsResponseBody).not.toBeNull();
     expect(Array.isArray(metricsResponseBody)).toBeTruthy();
+    if (!Array.isArray(metricsResponseBody)) throw new Error('Metrics response is not an array');
     expect(metricsResponseBody.length).toBeGreaterThan(0);
 
     const firstMetric = metricsResponseBody[0];

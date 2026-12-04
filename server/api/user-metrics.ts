@@ -32,9 +32,8 @@ import { USER_SUMMARY_HEADER, type UserSummary } from '#shared/utils/anonymous-k
 import { getSessionLoginForFilter, isUsageAdminForEvent } from '../utils/usage-admin';
 import type { EventHandlerRequest, H3Event } from 'h3';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 import mockUsersOrg28Day from '../../public/mock-data/new-api/organization-users-28-day-report.json';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 import mockUsersEnt28Day from '../../public/mock-data/new-api/enterprise-users-28-day-report.json';
 
 const DEFAULT_USER_METRICS_PAGE_SIZE = 500;

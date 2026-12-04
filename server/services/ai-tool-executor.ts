@@ -9,9 +9,8 @@
 import type { H3Event } from 'h3';
 import type { Metrics } from '@/model/Metrics';
 import type { CopilotMetrics } from '@/model/Copilot_Metrics';
-import type { ReportDayTotals } from '../services/github-copilot-usage-api';
+import type { ReportDayTotals, UserTotals } from '../services/github-copilot-usage-api';
 import type { Seat } from '@/model/Seat';
-import type { UserTotals } from '../services/github-copilot-usage-api';
 import { CHAT_FEATURES, AGENT_FEATURES, FEATURE_LABELS } from '../../shared/utils/feature-classification';
 
 export interface ToolCallRequest {
@@ -24,7 +23,7 @@ export interface ToolCallResult {
   data: string;
 }
 
-interface CachedData {
+export interface CachedData {
   metrics?: Metrics[];
   originalMetrics?: CopilotMetrics[];
   reportData?: ReportDayTotals[];

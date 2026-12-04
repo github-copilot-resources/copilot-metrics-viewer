@@ -13,6 +13,7 @@ import { Seat } from '@/model/Seat'
 import type { TeamMember } from '../server/api/seats'
 import { filterSeatsByTeamMembers } from '../server/utils/seats-filter'
 import { Options } from '@/model/Options'
+import type { H3Event } from 'h3'
 
 // ── filterSeatsByTeamMembers unit tests ──────────────────────────────────────
 
@@ -73,38 +74,35 @@ describe('filterSeatsByTeamMembers()', () => {
 //
 // Stubs Nitro globals so the handler can be imported without a full runtime.
 
-;(globalThis as any).defineEventHandler = (h: any) => h
-;(globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-  const err: any = new Error(statusMessage)
-  err.statusCode = statusCode
-  return err
-}
-;(globalThis as any).getQuery = (_event: any) => ({
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+  Object.assign(new Error(statusMessage), { statusCode }))
+const getQueryStub = () => ({
   scope: 'organization',
   githubOrg: 'test-org',
   githubTeam: 'the-a-team',
 })
+vi.stubGlobal('getQuery', getQueryStub)
 
 const mockGetLatestSeats = vi.fn()
 
 vi.mock('../server/storage/seats-storage', () => ({
-  getLatestSeats: (...args: any[]) => mockGetLatestSeats(...args),
+  getLatestSeats: (...args: unknown[]) => mockGetLatestSeats(...args),
   storeSeats: vi.fn(),
 }))
 
 const seatOctocat    = makeSeat('octocat',    1)
 const seatOctokitten = makeSeat('octokitten', 2)
 
-function makeEvent(withAuth: boolean): any {
+function makeEvent(withAuth: boolean): H3Event {
   const headers = new Headers()
   if (withAuth) headers.set('Authorization', 'Bearer test-token')
-  return { context: { headers }, node: { req: { url: '/api/seats' } } }
+  return { context: { headers }, node: { req: { url: '/api/seats' } } } as unknown as H3Event
 }
 
 describe('/api/seats handler – historical mode team filtering', () => {
   const ORIG_DBURL = process.env.DATABASE_URL
   const ORIG_MOCKED     = process.env.NUXT_PUBLIC_IS_DATA_MOCKED
-  const ORIG_GET_QUERY  = (globalThis as any).getQuery
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -121,7 +119,7 @@ describe('/api/seats handler – historical mode team filtering', () => {
     if (ORIG_MOCKED === undefined) delete process.env.NUXT_PUBLIC_IS_DATA_MOCKED
     else process.env.NUXT_PUBLIC_IS_DATA_MOCKED = ORIG_MOCKED
 
-    ;(globalThis as any).getQuery = ORIG_GET_QUERY
+    vi.stubGlobal('getQuery', getQueryStub)
   })
 
   it('throws 503 when team is requested in historical mode without auth', async () => {
@@ -136,10 +134,10 @@ describe('/api/seats handler – historical mode team filtering', () => {
     const mockFetch = vi.fn().mockResolvedValueOnce([
       { login: 'octocat', id: 1 },   // page 1 → only member
     ])
-    ;(globalThis as any).$fetch = mockFetch
+    vi.stubGlobal('$fetch', mockFetch)
 
     const { default: handler } = await import('../server/api/seats')
-    const result = await handler(makeEvent(true)) as any
+    const result = await handler(makeEvent(true))
 
     expect(result.seats).toHaveLength(1)
     expect(result.seats[0].login).toBe('octocat')

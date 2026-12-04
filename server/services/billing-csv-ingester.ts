@@ -20,21 +20,12 @@
  * back to bare ofetch in standalone (sync container) contexts.
  */
 
-import { $fetch as _ofetch } from 'ofetch';
+import { $fetch as _ofetch, type FetchOptions } from 'ofetch';
 import type { PoolClient } from 'pg';
-// Look up $fetch lazily so tests that reassign globalThis.$fetch after this
-// module is imported are respected. Capturing at module-load would freeze
-// the reference before vitest's test-file overrides run.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function _fetch(url: string, opts: any): Promise<any> {
-  const f = typeof $fetch !== 'undefined' ? ($fetch as any) : _ofetch;
-  return f(url, opts);
-}
 
 import {
   updateBillingCsvJob,
   getBillingCsvJob,
-  type BillingCsvJob,
   type BillingCsvJobStatus,
 } from '../storage/billing-csv-sync-status-storage';
 import {
@@ -45,6 +36,15 @@ import {
 import { parseBillingCsv, type ParsedBillingRow } from './billing-csv-parser';
 import { getPool } from '../storage/db';
 import { findBillingCsvGaps, subtractRanges } from './billing-credit-reader';
+// Look up $fetch lazily so tests that reassign globalThis.$fetch after this
+// module is imported are respected. Capturing at module-load would freeze
+// the reference before vitest's test-file overrides run.
+function _fetch<T>(url: string, opts: FetchOptions<'json'>): Promise<T>;
+function _fetch(url: string, opts: FetchOptions<'text'>): Promise<string>;
+function _fetch(url: string, opts: FetchOptions<'json'> | FetchOptions<'text'>): Promise<unknown> {
+  const f = typeof $fetch !== 'undefined' ? ($fetch as typeof _ofetch) : _ofetch;
+  return opts.responseType === 'text' ? f<unknown, 'text'>(url, opts) : f<unknown, 'json'>(url, opts as FetchOptions<'json'>);
+}
 
 const GITHUB_API_BASE = process.env.NUXT_GITHUB_API_BASE_URL || 'https://api.github.com';
 const GITHUB_API_VERSION = '2026-03-10';
@@ -291,7 +291,7 @@ async function postReport(
   endDate: string,
 ): Promise<GithubReportResponse> {
   const url = `${GITHUB_API_BASE}/enterprises/${enterprise}/settings/billing/reports`;
-  return await _fetch(url, {
+  return await _fetch<GithubReportResponse>(url, {
     method: 'POST',
     headers: {
       Accept: 'application/vnd.github+json',
@@ -318,14 +318,14 @@ async function pollUntilCompleted(
   const deadline = now() + POLL_TIMEOUT_MS;
   let pollCount = 0;
   while (now() < deadline) {
-    const resp = await _fetch(url, {
+    const resp = await _fetch<GithubReportResponse>(url, {
       method: 'GET',
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${token}`,
         'X-GitHub-Api-Version': GITHUB_API_VERSION,
       },
-    }) as GithubReportResponse;
+    });
 
     if (resp.status === 'completed') return resp;
     if (resp.status === 'failed') {

@@ -8,18 +8,20 @@
 
 import { describe, it, test, expect, vi, beforeEach } from 'vitest'
 import { Options } from '@/model/Options'
-import type { Scope } from '@/model/Options'
+import type { H3Event } from 'h3'
+
+interface MockEvent {
+  query: Record<string, string>
+  context: { headers: Headers }
+}
 
 // ---------------------------------------------------------------------------
 // Stub Nuxt/h3 globals required by server-side handler files
 // ---------------------------------------------------------------------------
-;(globalThis as any).defineEventHandler = (handler: any) => handler
-;(globalThis as any).getQuery = (event: any) => event?.query ?? {}
-;(globalThis as any).createError = ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => {
-  const err = new Error(statusMessage) as any
-  err.statusCode = statusCode
-  return err
-}
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('getQuery', (event: MockEvent) => event?.query ?? {})
+vi.stubGlobal('createError', ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) =>
+  Object.assign(new Error(statusMessage), { statusCode }))
 
 // ---------------------------------------------------------------------------
 // Teams tab: Options model tests (Full GHEC org override)
@@ -71,17 +73,17 @@ describe('Teams tab — Options model (Full GHEC org override)', () => {
 // ---------------------------------------------------------------------------
 
 describe('Teams tab — /api/enterprise-orgs (mock mode)', () => {
-  let handler: any
+  let handler: (event: MockEvent) => ReturnType<typeof import('../server/api/enterprise-orgs').default>
 
   beforeEach(async () => {
-    ;(globalThis as any).useRuntimeConfig = () => ({
+    vi.stubGlobal('useRuntimeConfig', () => ({
       public: { scope: 'enterprise', githubEnt: 'acme-ent', isDataMocked: false }
-    })
+    }))
 
     // Import fresh handler
     vi.resetModules()
     const mod = await import('../server/api/enterprise-orgs')
-    handler = (mod as any).default ?? mod
+    handler = event => mod.default(event as unknown as H3Event)
   })
 
   it('returns Full GHEC mock data when isDataMocked=true', async () => {
@@ -122,16 +124,16 @@ describe('Teams tab — /api/enterprise-orgs (mock mode)', () => {
 // ---------------------------------------------------------------------------
 
 describe('Teams tab — /api/teams (mock mode)', () => {
-  let getTeams: any
+  let getTeams: (event: MockEvent) => ReturnType<typeof import('../server/api/teams').getTeams>
 
   beforeEach(async () => {
-    ;(globalThis as any).useRuntimeConfig = () => ({
+    vi.stubGlobal('useRuntimeConfig', () => ({
       public: { scope: 'enterprise', githubEnt: 'acme-ent', isDataMocked: false }
-    })
+    }))
 
     vi.resetModules()
     const mod = await import('../server/api/teams')
-    getTeams = (mod as any).getTeams
+    getTeams = event => mod.getTeams(event as unknown as H3Event)
   })
 
   it('returns mock teams in mock mode', async () => {

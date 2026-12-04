@@ -6,6 +6,14 @@
 
 import { describe, it, expect, vi } from 'vitest'
 
+import {
+  toIsoDay,
+  yesterdayIso,
+  liveWindow,
+  collectMockDays,
+  mockRange,
+} from '../server/utils/data-range-utils'
+
 // ── Break the pg import chain ─────────────────────────────────────────────────
 // data-range-utils imports baseScope from user-day-metrics-storage, which
 // itself imports getPool (pg). Mocking the db module avoids the native-module
@@ -14,14 +22,6 @@ vi.mock('../server/storage/db', () => ({
   getPool: vi.fn(),
   isDbConfigured: vi.fn(),
 }))
-
-import {
-  toIsoDay,
-  yesterdayIso,
-  liveWindow,
-  collectMockDays,
-  mockRange,
-} from '../server/utils/data-range-utils'
 
 // ── toIsoDay ─────────────────────────────────────────────────────────────────
 

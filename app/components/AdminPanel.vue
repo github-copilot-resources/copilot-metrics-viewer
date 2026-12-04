@@ -390,7 +390,7 @@
                 <th>Triggered by</th>
                 <th>Completed</th>
                 <th>Error</th>
-                <th></th>
+                <th />
               </tr>
             </thead>
             <tbody>

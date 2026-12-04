@@ -192,7 +192,8 @@
                 <v-card-title class="text-subtitle-1 d-flex align-center">
                   <v-icon size="small" class="mr-1">mdi-console</v-icon>
                   GitHub CLI usage
-                  <v-chip v-if="cliTotals.last_known_cli_version" size="x-small" variant="outlined" class="ml-2"
+                  <v-chip
+v-if="cliTotals.last_known_cli_version" size="x-small" variant="outlined" class="ml-2"
                           :title="`Sampled ${cliTotals.last_known_cli_version.sampled_at}`">
                     v{{ cliTotals.last_known_cli_version.cli_version }}
                   </v-chip>

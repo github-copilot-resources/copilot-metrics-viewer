@@ -740,11 +740,6 @@ export default defineComponent({
     const isHistoricalMode = computed(() =>
       config.public?.enableHistoricalMode === true
     )
-    const isMockMode = computed(() =>
-      !!config.public.isDataMocked ||
-      route.query.mock === 'true' || route.query.mock === '1'
-    )
-
     const availableTeams = ref<Team[]>([])
     const selectedTeams = ref<string[]>([])
     const chartColumns = ref<'1' | '2' | 'full'>('2')

@@ -6,16 +6,16 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
+import {
+  upsertBillingCreditRows,
+  type BillingCreditRow,
+} from '../server/storage/billing-credit-usage-storage';
+
 vi.mock('../server/storage/db', () => ({
   getPool: () => { throw new Error('pool must not be used when a client is passed'); },
   initSchema: vi.fn(),
   closePool: vi.fn(),
 }));
-
-import {
-  upsertBillingCreditRows,
-  type BillingCreditRow,
-} from '../server/storage/billing-credit-usage-storage';
 
 function row(i: number): BillingCreditRow {
   return {

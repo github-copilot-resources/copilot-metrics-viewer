@@ -62,7 +62,7 @@ const html = `<!DOCTYPE html>
   <title>Authenticating…</title>
 </head>
 <body>
-<script>${BRIDGE_SCRIPT}<\/script>
+<script>${BRIDGE_SCRIPT}</script>
 </body>
 </html>`
 

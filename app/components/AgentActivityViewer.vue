@@ -15,12 +15,14 @@
         <v-divider vertical class="mx-2 hidden-sm-and-down" />
         <div class="d-flex flex-column gap-1">
           <div class="text-caption text-medium-emphasis font-weight-medium mb-1">LEARN MORE</div>
-          <a href="https://docs.github.com/en/copilot/reference/copilot-usage-metrics" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/reference/copilot-usage-metrics" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">How metrics are calculated</span>
           </a>
-          <a href="https://docs.github.com/en/copilot/reference/copilot-usage-metrics/lines-of-code-metrics" target="_blank" rel="noopener"
+          <a
+            href="https://docs.github.com/en/copilot/reference/copilot-usage-metrics/lines-of-code-metrics" target="_blank" rel="noopener"
              class="text-decoration-none d-flex align-center gap-1 text-body-2" style="color: inherit;">
             <v-icon size="x-small" color="primary">mdi-open-in-new</v-icon>
             <span class="text-primary">Lines of Code metrics</span>
@@ -184,7 +186,7 @@ import { agentLoc, agentLocSharePct } from '@/utils/teamMetrics';
 import { Bar } from 'vue-chartjs';
 import {
   Chart as ChartJS, CategoryScale, LinearScale,
-  BarElement, Title, Tooltip, Legend
+  BarElement, Title, Tooltip, Legend, type ChartDataset
 } from 'chart.js';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
@@ -228,15 +230,15 @@ export default defineComponent({
     const agentContributionPct = ref<number | null>(null);
     const avgAgentLinesDeleted = ref(0);
 
-    const dailyLocChartData      = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userInitiatedChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentInitiatedChartData= ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userModeSummaryChartData  = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentModeSummaryChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userModelChartData     = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentModelChartData    = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const userLanguageChartData  = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
-    const agentLanguageChartData = ref<{ labels: string[]; datasets: any[] }>({ labels: [], datasets: [] });
+    const dailyLocChartData      = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userInitiatedChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentInitiatedChartData= ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userModeSummaryChartData  = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentModeSummaryChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userModelChartData     = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentModelChartData    = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const userLanguageChartData  = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
+    const agentLanguageChartData = ref<{ labels: string[]; datasets: ChartDataset<'bar', number[]>[] }>({ labels: [], datasets: [] });
 
     const baseOpts = {
       responsive: true, maintainAspectRatio: false,

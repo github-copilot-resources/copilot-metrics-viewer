@@ -311,7 +311,7 @@ async function handleSeats(event: H3Event) {
     let fetched: Seat[] = firstResponse.seats.map((item: unknown) => new Seat(item));
 
     for (let p = ghPageStart + 1; p <= safeGhPageEnd; p++) {
-      const resp = await ($fetch as any)(apiUrl, {
+      const resp = await ($fetch as typeof import('ofetch').$fetch)(apiUrl, {
         headers: event.context.headers,
         params: { per_page: GITHUB_PER_PAGE, page: p }
       }) as { seats: unknown[]; total_seats: number };
@@ -341,7 +341,7 @@ async function handleSeats(event: H3Event) {
   let firstResponse: { seats: unknown[]; total_seats: number };
   logger.info('Fetching 1st page of seats data');
   try {
-    firstResponse = await ($fetch as any)(apiUrl, {
+    firstResponse = await ($fetch as typeof import('ofetch').$fetch)(apiUrl, {
       headers: event.context.headers,
       params: { per_page: GITHUB_PER_PAGE, page: 1 }
     }) as { seats: unknown[]; total_seats: number };
@@ -356,7 +356,7 @@ async function handleSeats(event: H3Event) {
   const totalGhPages = Math.ceil(firstResponse.total_seats / GITHUB_PER_PAGE);
 
   for (let p = 2; p <= totalGhPages; p++) {
-    const resp = await ($fetch as any)(apiUrl, {
+    const resp = await ($fetch as typeof import('ofetch').$fetch)(apiUrl, {
       headers: event.context.headers,
       params: { per_page: GITHUB_PER_PAGE, page: p }
     }) as { seats: unknown[]; total_seats: number };

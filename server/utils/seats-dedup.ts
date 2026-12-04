@@ -5,7 +5,7 @@
  * directly without any Nuxt environment setup.
  */
 
-import { Seat } from '@/model/Seat';
+import type { Seat } from '@/model/Seat';
 import type { SeatsApiResponse, TeamMember } from '../api/seats';
 
 /**
