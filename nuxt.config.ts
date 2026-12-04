@@ -6,6 +6,7 @@ const version = JSON.parse(packageJson).version;
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
   devtools: { enabled: process.env.NUXT_DEVTOOLS !== 'false' },
+  buildDir: process.env.NUXT_BUILD_DIR || '.nuxt',
 
   future: {
     compatibilityVersion: 4
@@ -132,6 +133,7 @@ export default defineNuxtConfig({
     usageAdmins: '',
     auditLogEnabled: process.env.NUXT_AUDIT_LOG_ENABLED || 'false',
     public: {
+      billingSummaryForAll: false, // NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL
       isDataMocked: false,  // can be overridden by NUXT_PUBLIC_IS_DATA_MOCKED environment variable
       scope: 'organization',  // can be overridden by NUXT_PUBLIC_SCOPE environment variable
       githubOrg: '',
