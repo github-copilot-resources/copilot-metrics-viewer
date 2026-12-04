@@ -63,9 +63,13 @@ export default defineConfig<ConfigOptions>({
         },
     ],
 
-    webServer: {
-        command: process.env.RUN_COMMAND || 'npm run dev',
+    webServer: [{
+        command: `NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL=false ${process.env.RUN_COMMAND || 'npm run dev'}`,
         url: 'http://localhost:3000',
         reuseExistingServer: true,
-      },
+    }, {
+        command: `NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL=true NUXT_BUILD_DIR=node_modules/.cache/nuxt-billing-summary-e2e NITRO_PORT=3011 PORT=3011 ${process.env.RUN_COMMAND || 'npm run dev'}`,
+        url: 'http://127.0.0.1:3011',
+        reuseExistingServer: false,
+    }],
 })

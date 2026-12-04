@@ -1,24 +1,39 @@
 import { expect, test } from '@playwright/test';
 
-test('non-admin sees only the opt-in aggregate monthly summary', async ({ page }) => {
-  const forbidden: string[] = [];
-  page.on('request', request => {
-    const path = new URL(request.url()).pathname;
-    if (path === '/api/billing-credits' || path === '/api/billing-credits-by-user' || path === '/api/billing-credits-top-users') forbidden.push(path);
+test.describe('opt-in non-admin billing summary', () => {
+  test.use({ baseURL: 'http://127.0.0.1:3011' });
+
+  test('non-admin sees only the opt-in aggregate monthly summary', async ({ page }) => {
+    const forbidden: string[] = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/billing-credits' || path === '/api/billing-credits-by-user' || path === '/api/billing-credits-top-users') forbidden.push(path);
+    });
+    await page.route('**/api/auth/usage-admin', route => route.fulfill({ json: { isUsageAdmin: false, billingEnabled: true } }));
+    await page.route('**/api/billing-summary?*', route => route.fulfill({ json: {
+      timePeriod: { year: 2026, month: 6 }, totals: { credits: 5, grossAmount: 4, netAmount: 3 },
+      models: [{ model: 'synthetic-a', credits: 3, grossAmount: 2, netAmount: 1 }, { model: 'synthetic-b', credits: 2, grossAmount: 2, netAmount: 2 }],
+    } }));
+    await page.goto('/orgs/synthetic-org?mock=true');
+    await page.getByRole('tab', { name: 'billing', exact: true }).click();
+    await expect(page.getByTestId('billing-summary')).toContainText('synthetic-a');
+    await expect(page.getByTestId('billing-summary')).toContainText('synthetic-b');
+    await page.getByLabel('Filter models', { exact: true }).fill('synthetic-b');
+    await expect(page.getByTestId('billing-summary')).not.toContainText('synthetic-a');
+    await expect(page.getByTestId('billing-summary')).toContainText('synthetic-b');
+    expect(forbidden).toEqual([]);
   });
-  await page.route('**/api/auth/usage-admin', route => route.fulfill({ json: { isUsageAdmin: false, billingEnabled: true } }));
-  await page.route('**/api/billing-summary?*', route => route.fulfill({ json: {
-    timePeriod: { year: 2026, month: 6 }, totals: { credits: 5, grossAmount: 4, netAmount: 3 },
-    models: [{ model: 'synthetic-a', credits: 3, grossAmount: 2, netAmount: 1 }, { model: 'synthetic-b', credits: 2, grossAmount: 2, netAmount: 2 }],
-  } }));
-  await page.goto('/orgs/synthetic-org?mock=true');
-  await page.getByRole('tab', { name: 'billing', exact: true }).click();
-  await expect(page.getByTestId('billing-summary')).toContainText('synthetic-a');
-  await expect(page.getByTestId('billing-summary')).toContainText('synthetic-b');
-  await page.getByLabel('Filter models', { exact: true }).fill('synthetic-b');
-  await expect(page.getByTestId('billing-summary')).not.toContainText('synthetic-a');
-  await expect(page.getByTestId('billing-summary')).toContainText('synthetic-b');
-  expect(forbidden).toEqual([]);
+
+  test('non-admin can view a stored summary without a live billing token', async ({ page }) => {
+    await page.route('**/api/auth/usage-admin', route => route.fulfill({ json: { isUsageAdmin: false, billingEnabled: false } }));
+    await page.route('**/api/billing-summary?*', route => route.fulfill({ json: {
+      timePeriod: { year: 2026, month: 6 }, totals: { credits: 5, grossAmount: 4, netAmount: 3 },
+      models: [{ model: 'stored-model', credits: 5, grossAmount: 4, netAmount: 3 }],
+    } }));
+    await page.goto('/orgs/synthetic-org?mock=true');
+    await page.getByRole('tab', { name: 'billing', exact: true }).click();
+    await expect(page.getByTestId('billing-summary')).toContainText('stored-model');
+  });
 });
 
 test('admin model filter checks the live roster before paging', async ({ page }) => {
@@ -86,15 +101,4 @@ test('admin model filter reloads the stored page and resets it when cleared', as
   await page.getByTestId('billing-model-filter').getByRole('button', { name: 'Clear Billing model filter' }).click();
   await expect(table).toContainText('all-models-user');
   expect(seen.at(-1)).toBe('');
-});
-
-test('non-admin can view a stored summary without a live billing token', async ({ page }) => {
-  await page.route('**/api/auth/usage-admin', route => route.fulfill({ json: { isUsageAdmin: false, billingEnabled: false } }));
-  await page.route('**/api/billing-summary?*', route => route.fulfill({ json: {
-    timePeriod: { year: 2026, month: 6 }, totals: { credits: 5, grossAmount: 4, netAmount: 3 },
-    models: [{ model: 'stored-model', credits: 5, grossAmount: 4, netAmount: 3 }],
-  } }));
-  await page.goto('/orgs/synthetic-org?mock=true');
-  await page.getByRole('tab', { name: 'billing', exact: true }).click();
-  await expect(page.getByTestId('billing-summary')).toContainText('stored-model');
 });
