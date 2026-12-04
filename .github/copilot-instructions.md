@@ -55,6 +55,11 @@ Always reference these instructions first and fallback to search or bash command
   - **Recommendation**: Use `npm run dev` for development and testing validation scenarios
 
 ### Testing
+- **Standalone sync integration**: `npx vitest run --config integration-tests/vitest.config.ts`
+  - Builds and runs the actual sync and web images with disposable PostgreSQL on an isolated Docker network. The sync job runs before the web app, persists mock aggregate metrics, and the web app reads them back from the shared database; an auth-enabled web instance also checks that a header alone cannot access admin routes.
+  - Run this when changing admin authentication, sync entry points, Docker sync packaging, or shared storage. CI runs it in the `test-docker-sync` job.
+  - The standalone sync container calls the sync service and GitHub directly and writes to PostgreSQL; it does not call the web container's `/api/admin/*` routes. External HTTP clients of those routes must provide an authenticated session when authentication is enabled.
+  - Mock mode does not publish authoritative per-user roster coverage or exercise real GitHub credentials and billing ingestion.
 - **Unit tests**: `npm test` (using Vitest)
   - **NEVER CANCEL**: Takes 15 seconds to complete. Set timeout to 2+ minutes.
   - Runs 97 tests, all should pass

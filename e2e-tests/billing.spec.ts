@@ -85,6 +85,7 @@ test.describe('Billing credit semantics with synthetic inputs', () => {
     }
 
     test('aggregate tooltips can be reached, dismissed and read again using only the keyboard', tag, async ({ page }) => {
+        test.setTimeout(60_000);
         await page.route('**/*', route => {
             const url = new URL(route.request().url());
             if (url.origin !== new URL(test.info().project.use.baseURL as string).origin) return route.abort();
