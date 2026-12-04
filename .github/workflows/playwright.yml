@@ -28,14 +28,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v3
-    - name: Build sync image
-      uses: docker/build-push-action@v6
+    - uses: actions/setup-node@v4
       with:
-        file: Dockerfile.sync
-        load: true
-        tags: sync:test
+        node-version: lts/*
+    - name: Install dependencies
+      run: npm ci
+    - name: Run standalone sync container integration test
+      run: npx vitest run --config integration-tests/vitest.config.ts
 
   typecheck:
     timeout-minutes: 10
