@@ -12,14 +12,16 @@
  */
 
 import { normalizeBaseURL, joinBaseURL } from '#shared/utils/base-url'
+import type { H3Event } from 'h3'
+import type { RequestEvent } from 'nuxt/server'
 
 /**
  * Returns the application base URL path, always with a trailing slash.
  * Reads from the Nuxt runtime config's app.baseURL which is set via the
  * NUXT_APP_BASE_URL environment variable for sub-path deployments.
  */
-export function getAppBaseURL(event: Parameters<typeof useRuntimeConfig>[0]): string {
-  return normalizeBaseURL(useRuntimeConfig(event).app.baseURL || '/')
+export function getAppBaseURL(event: H3Event | RequestEvent | undefined): string {
+  return normalizeBaseURL(useRuntimeConfig(event && 'node' in event ? event : undefined).app.baseURL || '/')
 }
 
 /**
@@ -30,6 +32,6 @@ export function getAppBaseURL(event: Parameters<typeof useRuntimeConfig>[0]): st
  *   appURL('/', event)           → '/copilot-metrics-viewer/'
  *   appURL('/select-org', event) → '/copilot-metrics-viewer/select-org'
  */
-export function appURL(path: string, event: Parameters<typeof useRuntimeConfig>[0]): string {
+export function appURL(path: string, event: H3Event | RequestEvent | undefined): string {
   return joinBaseURL(getAppBaseURL(event), path)
 }

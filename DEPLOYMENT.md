@@ -433,7 +433,7 @@ If these are not set, the sync container logs `Billing CSV ingest skipped` and e
 | `NUXT_PUBLIC_SCOPE` | `organization` or `enterprise` (legacy `team-organization`/`team-enterprise` have been removed; existing values are auto-normalized) | Yes |
 | `NUXT_PUBLIC_GITHUB_ORG` | GitHub organization slug | For org scope |
 | `NUXT_PUBLIC_GITHUB_ENT` | GitHub enterprise slug | For enterprise scope |
-| `NUXT_SESSION_PASSWORD` | Session encryption key (min 32 chars) | Yes |
+| `NUXT_APP_SECRET` | Session encryption secret (min 32 chars). Docker also accepts legacy `NUXT_SESSION_PASSWORD` when `NUXT_APP_SECRET` is empty. | Yes |
 | `NUXT_LOG_LEVEL` | `silent`, `error`, `warn`, `info` (default), or `debug`. Applies to the web server and standalone sync job; set at runtime and restart. | Optional |
 | `NUXT_LOG_FORMAT` | `json` or `pretty`; defaults to single-line JSON in production and readable tagged output in development. | Optional |
 | `NUXT_LOG_REQUESTS` | `true` logs completed requests at `info`; otherwise requests are logged only at `debug`. Health probes and static assets are skipped. Level filtering still applies. | Optional |

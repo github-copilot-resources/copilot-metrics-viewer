@@ -549,13 +549,16 @@ NUXT_GITHUB_APP_ID=123456
 NUXT_GITHUB_APP_PRIVATE_KEY=-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----
 ```
 
-#### NUXT_SESSION_PASSWORD (Required!)
+#### NUXT_APP_SECRET (required)
 
-This variable is required to encrypt user sessions, it needs to be at least 32 characters long.
+Set a random secret of at least 32 characters to encrypt user sessions.
 For more information see [Nuxt Sessions and Authentication](https://nuxt.com/docs/guide/recipes/sessions-and-authentication#cookie-encryption-key).
 
->[!WARNING]
-> This variable is required starting from version 2.0.0.
+The Docker entrypoint maps the legacy `NUXT_SESSION_PASSWORD` setting to
+`NUXT_APP_SECRET` when the new setting is empty. Existing container deployments
+can keep their current setting. When both are set, `NUXT_APP_SECRET` takes priority.
+For local development or direct Node.js startup, set `NUXT_APP_SECRET`.
+Upgrading to nuxt-auth-utils 0.6 changes the session cookie format, so users must sign in again.
 
 #### NUXT_PUBLIC_AUTH_PROVIDERS
 
