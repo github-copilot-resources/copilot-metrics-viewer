@@ -24,7 +24,7 @@
     "date-holidays": "^4.0.1",
     "eslint": "^10.16.0",
     "nuxt": "^4.7.1",
-    "nuxt-auth-utils": "^0.5.7",
+    "nuxt-auth-utils": "^0.6.2",
     "pg": "^8.23.1",
     "roboto-fontface": "^0.10.0",
     "undici": "^8.14.1",
