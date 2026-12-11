@@ -277,8 +277,12 @@ v-if="item === 'copilot chat'" :metrics="metrics"
               :date-range-description="dateRangeDescription"
               :query-params="myUsageQueryParams"
             />
+            <BillingSummaryViewer
+              v-if="item === 'billing' && !isUsageAdmin && String(config?.public.billingSummaryForAll) === 'true'"
+              :query-params="myUsageQueryParams"
+            />
             <BillingCreditsViewer
-              v-if="item === 'billing' && billingEnabled"
+              v-else-if="item === 'billing' && billingEnabled"
               :query-params="myUsageQueryParams"
               :date-range-description="dateRangeDescription"
               @open-admin="!signInRequired && isUsageAdmin && (showAdminPanel = true)"
@@ -338,6 +342,7 @@ import DateRangeSelector from './DateRangeSelector.vue'
 import UserMetricsViewer from './UserMetricsViewer.vue'
 import MyUsageViewer from './MyUsageViewer.vue'
 import BillingCreditsViewer from './BillingCreditsViewer.vue'
+import BillingSummaryViewer from './BillingSummaryViewer.vue'
 import BillingNotConfigured from './BillingNotConfigured.vue'
 import AiChatPanel from './AiChatPanel.vue'
 import AdminPanel from './AdminPanel.vue'
@@ -373,6 +378,7 @@ export default defineNuxtComponent({
     UserMetricsViewer,
     MyUsageViewer,
     BillingCreditsViewer,
+    BillingSummaryViewer,
     BillingNotConfigured,
     AiChatPanel,
     AdminPanel
@@ -667,7 +673,7 @@ export default defineNuxtComponent({
       const probe = await $fetch<{ isUsageAdmin: boolean; billingEnabled?: boolean }>('/api/auth/usage-admin');
       this.billingEnabled = probe?.billingEnabled !== false;
       this.isUsageAdmin = !!probe?.isUsageAdmin;
-      const shouldShowBilling = !this.billingEnabled || !!probe?.isUsageAdmin;
+      const shouldShowBilling = !this.billingEnabled || !!probe?.isUsageAdmin || String(this.config?.public.billingSummaryForAll) === 'true';
       if (shouldShowBilling && !this.tabItems.includes('billing')) {
         // Insert just before 'api response' (or at the end if that tab is hidden)
         const apiIdx = this.tabItems.indexOf('api response');
