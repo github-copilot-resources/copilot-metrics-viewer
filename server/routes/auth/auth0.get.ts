@@ -1,3 +1,4 @@
+import { sendRedirect } from 'nuxt/server'
 import { emitAuditEvent } from '../../utils/audit'
 import { createLogger } from '../../utils/logger'
 
@@ -25,7 +26,7 @@ export default defineOAuthAuth0EventHandler({
       detail: { provider: 'auth0' },
     }, event)
 
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const defaultOrg = config.public.githubOrg || config.public.githubEnt
     return sendRedirect(event, defaultOrg ? getAppBaseURL(event) : appURL('/select-org', event))
   },

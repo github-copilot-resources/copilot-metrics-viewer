@@ -38,8 +38,7 @@ export default defineConfig({
     command: [
       // Relative server scratch path avoids Unix-domain socket path-length limits.
       'env -i PATH="$PATH" HOME="$HOME" TMPDIR=.cache/route-matrix-runtime',
-      // Also override the build-time config: auth-utils otherwise writes .env in dev.
-      'NUXT_SESSION_PASSWORD=synthetic-mock-route-matrix-only-session-value',
+      'NUXT_APP_SECRET=synthetic-mock-route-matrix-only-session-value',
       'NUXT_PUBLIC_IS_DATA_MOCKED=true',
       'NUXT_PUBLIC_USING_GITHUB_AUTH=false NUXT_PUBLIC_REQUIRE_AUTH=false',
       'NUXT_PUBLIC_SCOPE=organization',
@@ -48,7 +47,7 @@ export default defineConfig({
         import("@nuxt/cli").then(({ runCommand }) => runCommand("dev",
           ["--no-fork", "--host", "127.0.0.1", "--port", "3220", "--dotenv", "/dev/null"],
           { overrides: {
-            runtimeConfig: { session: { password: process.env.NUXT_SESSION_PASSWORD } },
+            runtimeConfig: { appSecret: process.env.NUXT_APP_SECRET },
             vite: { server: { fs: { allow: [process.cwd(), require("node:fs").realpathSync("node_modules")] } } }
           } }
         ));

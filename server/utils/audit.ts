@@ -1,4 +1,7 @@
 import type { EventHandlerRequest, H3Event } from 'h3';
+import type { RequestEvent } from 'nuxt/server';
+
+type AuditRequestEvent = H3Event<EventHandlerRequest> | RequestEvent;
 
 export interface AuditEventDetails {
   action: string;
@@ -12,10 +15,10 @@ const SENSITIVE_DETAIL_KEY = /token|secret|password|cookie|authorization|api[_-]
 export async function emitAuditEvent(
   eventName: string,
   details: AuditEventDetails,
-  event?: H3Event<EventHandlerRequest>
+  event?: AuditRequestEvent
 ): Promise<void> {
   try {
-    const config = useRuntimeConfig(event);
+    const config = useRuntimeConfig(event && 'node' in event ? event : undefined);
     const enabled: unknown = config.auditLogEnabled;
     if (enabled !== true && enabled !== 'true') {
       return;
@@ -45,7 +48,7 @@ export async function emitAuditEvent(
   }
 }
 
-async function resolveActor(event?: H3Event<EventHandlerRequest>): Promise<string> {
+async function resolveActor(event?: AuditRequestEvent): Promise<string> {
   if (event) {
     const session = await getUserSession(event).catch(() => null);
     const user = session?.user as { login?: string; email?: string } | undefined;
@@ -60,11 +63,11 @@ async function resolveActor(event?: H3Event<EventHandlerRequest>): Promise<strin
   return 'anonymous';
 }
 
-function resolveSourceIp(event?: H3Event<EventHandlerRequest>): string | undefined {
-  return event?.node?.req?.socket?.remoteAddress;
+function resolveSourceIp(event?: AuditRequestEvent): string | undefined {
+  return event && 'node' in event ? event.node?.req?.socket?.remoteAddress : undefined;
 }
 
-function resolveRequestId(event?: H3Event<EventHandlerRequest>): string | undefined {
+function resolveRequestId(event?: AuditRequestEvent): string | undefined {
   const context = event?.context as Record<string, unknown> | undefined;
   return readHeader(event, 'x-request-id')
     || readHeader(event, 'x-correlation-id')
@@ -72,8 +75,9 @@ function resolveRequestId(event?: H3Event<EventHandlerRequest>): string | undefi
     || (typeof context?.requestId === 'string' ? context.requestId : undefined);
 }
 
-function readHeader(event: H3Event<EventHandlerRequest> | undefined, name: string): string | undefined {
+function readHeader(event: AuditRequestEvent | undefined, name: string): string | undefined {
   if (!event) return undefined;
+  if (!('node' in event)) return event.req.headers.get(name) ?? undefined;
 
   try {
     const value = getRequestHeader(event, name);
