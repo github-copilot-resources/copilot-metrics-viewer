@@ -44,7 +44,7 @@ spec:
               key: github-token
         
         # Session password (from secret)
-        - name: NUXT_SESSION_PASSWORD
+        - name: NUXT_APP_SECRET
           valueFrom:
             secretKeyRef:
               name: copilot-metrics-secrets

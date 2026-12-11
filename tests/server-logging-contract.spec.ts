@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { createApp, createError, defineEventHandler, getQuery, readBody, sendRedirect, toNodeListener, type H3Event } from 'h3'
+import { createApp, createError, defineEventHandler, getQuery, readBody, sendRedirect, toNodeListener, toWebRequest } from 'h3'
+import type { RequestEvent } from 'nuxt/server'
 import { getGlobalDispatcher, setGlobalDispatcher } from 'undici'
 
 vi.mock('#app/nuxt', () => ({
@@ -200,14 +201,17 @@ describe('logging contracts with real modules', () => {
     const lines = capture()
     const { default: logRequest } = await import('../server/middleware/00.log')
     const { default: oauthHandler } = await import('../server/routes/auth/github.get')
-    const oauth = oauthHandler as unknown as { onError: (event: H3Event, error: Error) => Promise<unknown> }
+    const oauth = oauthHandler as unknown as { onError: (event: RequestEvent, error: Error) => Promise<unknown> }
     const app = createApp()
     app.use(logRequest)
-    app.use(defineEventHandler(event => {
+    app.use(defineEventHandler(async event => {
       if (event.path.startsWith('/auth/github')) {
-        return oauth.onError(event, Object.assign(new Error(`OAuth code=${sentinel}`), {
+        const req = toWebRequest(event)
+        const res = { status: 200, headers: new Headers() }
+        const body = await oauth.onError({ req, url: new URL(req.url), res, context: event.context }, Object.assign(new Error(`OAuth code=${sentinel}`), {
           statusCode: 401, data: { access_token: sentinel }, cause: sentinel,
         }))
+        return new Response(String(body), res)
       }
       return { requestId: event.context.requestId }
     }))

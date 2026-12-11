@@ -15,11 +15,11 @@ declare module '#auth-utils' {
     interface SecureSessionData {
         tokens: {
             access_token: string;
-            expires_in: number;
-            refresh_token: string;
-            refresh_token_expires_in: number;
+            expires_in?: number;
+            refresh_token?: string;
+            refresh_token_expires_in?: number;
         };
-        expires_at: Date;
+        expires_at?: string;
     }
 }
 
