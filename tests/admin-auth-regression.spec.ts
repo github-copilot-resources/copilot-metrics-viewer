@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { H3Event } from 'h3'
-import { createApp, createError, defineEventHandler, getQuery, readBody, sendRedirect, setHeader, toWebHandler } from 'h3'
+import type { RequestEvent } from 'nuxt/server'
+import { createApp, createError, defineEventHandler, getQuery, readBody, sendRedirect, setHeader, toWebHandler, toWebRequest } from 'h3'
 
 const state = vi.hoisted(() => ({
   config: { usageAdmins: '', public: { requireAuth: true, githubOrg: 'example' } } as { usageAdmins: string; githubToken?: string; public: Record<string, string | boolean> },
@@ -33,7 +33,7 @@ Object.assign(globalThis, {
 
 const { isUserAuthorized } = await import('../server/utils/authorization')
 Object.assign(globalThis, { isUserAuthorized })
-const oauth = (await import('../server/routes/auth/github.get')).default as unknown as { onSuccess: (event: H3Event, data: { user: { login: string; id: number; name: string; email: string }; tokens: { access_token: string; expires_in: number } }) => Promise<unknown> }
+const oauth = (await import('../server/routes/auth/github.get')).default as unknown as { onSuccess: (event: RequestEvent, data: { user: { login: string; id: number; name: string; email: string }; tokens: { access_token: string; expires_in: number } }) => Promise<unknown> }
 const middleware = (await import('../server/middleware/github')).default
 const metrics = (await import('../server/api/user-metrics')).default
 const sync = (await import('../server/api/admin/sync.post')).default
@@ -43,7 +43,15 @@ const probe = (await import('../server/api/auth/usage-admin.get')).default
 
 const app = createApp()
 app.use(middleware)
-app.use('/login', defineEventHandler(event => oauth.onSuccess(event, { user: { login: 'alice', id: 1, name: 'Alice', email: 'alice@example.com' }, tokens: { access_token: 'oauth-token', expires_in: 3600 } })))
+app.use('/login', defineEventHandler(async event => {
+  const req = toWebRequest(event)
+  const res = { status: 200, headers: new Headers() }
+  const body = await oauth.onSuccess({ req, url: new URL(req.url), res, context: event.context }, {
+    user: { login: 'alice', id: 1, name: 'Alice', email: 'alice@example.com' },
+    tokens: { access_token: 'oauth-token', expires_in: 3600 },
+  })
+  return new Response(String(body), res)
+}))
 app.use('/api/user-metrics', metrics)
 app.use('/api/auth/usage-admin', probe)
 app.use('/api/admin/sync-status', status)

@@ -41,7 +41,7 @@ export async function authenticateAndGetGitHubHeaders(event: H3Event<EventHandle
     // User's own GitHub OAuth token (GitHub OAuth login only)
     const { secure } = await getUserSession(event);
 
-    if (secure?.expires_at && secure.expires_at < new Date(Date.now() - 30 * 1000)) {
+    if (secure?.expires_at && new Date(secure.expires_at) < new Date(Date.now() - 30 * 1000)) {
         return buildHeaders('');
     }
 

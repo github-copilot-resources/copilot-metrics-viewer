@@ -56,7 +56,7 @@
 #   NUXT_PUBLIC_IS_DATA_MOCKED  — "true" for mock data, "false" for real API
 #   NUXT_GITHUB_TOKEN           — GitHub PAT (fine-grained, "Copilot metrics" permission)
 #   USE_LEGACY_API              — set to "true" to use deprecated /copilot/metrics endpoint
-#   NUXT_SESSION_PASSWORD       — Session secret (min 32 chars, auto-set below)
+#   NUXT_APP_SECRET             — Session secret (min 32 chars, auto-set below)
 #   DATABASE_URL                — PostgreSQL connection string. Setting this ALSO
 #                                 enables historical mode (DB-backed reads,
 #                                 /api/*-history endpoints, Teams tab).
@@ -102,7 +102,7 @@ services:
       - NUXT_PUBLIC_GITHUB_ORG=${NUXT_PUBLIC_GITHUB_ORG:-}
       - NUXT_PUBLIC_GITHUB_ENT=${NUXT_PUBLIC_GITHUB_ENT:-}
       - NUXT_PUBLIC_IS_DATA_MOCKED=${NUXT_PUBLIC_IS_DATA_MOCKED:-true}
-      - NUXT_SESSION_PASSWORD=${NUXT_SESSION_PASSWORD:-at_least_32_characters_long_password_here}
+      - NUXT_APP_SECRET=${NUXT_APP_SECRET:-${NUXT_SESSION_PASSWORD:-at_least_32_characters_long_password_here}}
       # API mode: "new" (download-based, default) or "legacy" (deprecated April 2026)
       - USE_LEGACY_API=${USE_LEGACY_API:-false}
       # GitHub token — required unless using mock data
@@ -163,7 +163,7 @@ services:
       - NUXT_PUBLIC_IS_DATA_MOCKED=true
       - NUXT_PUBLIC_SCOPE=organization
       - NUXT_PUBLIC_GITHUB_ORG=mocked-org
-      - NUXT_SESSION_PASSWORD=at_least_32_characters_long_password_here
+      - NUXT_APP_SECRET=at_least_32_characters_long_password_here
       - NITRO_PORT=3000
     volumes:
       - ./test-results:/test-results
@@ -190,7 +190,7 @@ services:
       - NUXT_PUBLIC_IS_DATA_MOCKED=false
       - NUXT_PUBLIC_SCOPE=organization
       - NUXT_PUBLIC_GITHUB_ORG=storage-test-org
-      - NUXT_SESSION_PASSWORD=at_least_32_characters_long_password_here
+      - NUXT_APP_SECRET=at_least_32_characters_long_password_here
       - DATABASE_URL=postgresql://metrics_user:metrics_password@db:5432/copilot_metrics
       - NITRO_PORT=3000
     entrypoint: ["npx", "playwright", "test", "-c", "playwright.docker.config.ts", "--workers", "1", "--grep", "@storage"]
@@ -212,7 +212,7 @@ services:
       - NUXT_PUBLIC_IS_DATA_MOCKED=true
       - NUXT_PUBLIC_SCOPE=organization
       - NUXT_PUBLIC_GITHUB_ORG=storage-test-org
-      - NUXT_SESSION_PASSWORD=at_least_32_characters_long_password_here
+      - NUXT_APP_SECRET=at_least_32_characters_long_password_here
       - DATABASE_URL=postgresql://metrics_user:metrics_password@db:5432/copilot_metrics
       - NITRO_PORT=3000
     entrypoint: ["npx", "playwright", "test", "-c", "playwright.docker.config.ts", "--workers", "1", "--grep", "@seed"]
