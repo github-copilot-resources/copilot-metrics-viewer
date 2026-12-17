@@ -64,14 +64,6 @@ export default defineNuxtConfig({
     },
   },
 
-  auth: {
-    // @ts-expect-error - 'github' is a valid runtime option but not in ModuleOptions types
-    github: {
-      enabled: true,
-      clientId: '',
-      clientSecret: ''
-    }
-  },
   nitro: {
     plugins: [
       'plugins/http-agent',
@@ -96,7 +88,6 @@ export default defineNuxtConfig({
     session: {
       // set to 6h - same as the GitHub token
       maxAge: 60 * 60 * 6,
-      password: '',
     },
     oauth: {
       github: {

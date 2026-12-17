@@ -153,12 +153,14 @@
     </v-alert>
 
     <!-- Date Range Selector - shown only when calendar icon toggled -->
-    <DateRangeSelector 
-      v-show="showDateRange && tab !== 'seat analysis' && !signInRequired" 
-      :loading="isLoading"
-      :min-date="dataRange?.earliest"
-      :max-date="dataRange?.latest"
-      @date-range-changed="handleDateRangeChange" />
+    <ClientOnly>
+      <DateRangeSelector
+        v-show="showDateRange && tab !== 'seat analysis' && !signInRequired"
+        :loading="isLoading"
+        :min-date="dataRange?.earliest"
+        :max-date="dataRange?.latest"
+        @date-range-changed="handleDateRangeChange" />
+    </ClientOnly>
 
     <!-- Admin panel dialog -->
     <AdminPanel
@@ -297,16 +299,18 @@ v-if="item === 'api response'" :metrics="metrics" :original-metrics="originalMet
     </div>
 
     <!-- AI Chat Panel (feature-gated) -->
-    <AiChatPanel
-      v-if="config?.public?.enableAiChat === true"
-      :current-tab="tab ?? undefined"
-      :query-params="aiQueryParams"
-      :metrics="metrics"
-      :seats="seats"
-      :total-seats="seatsTotalCount"
-      :user-metrics="userMetrics"
-      :report-data="reportData"
-    />
+    <ClientOnly>
+      <AiChatPanel
+        v-if="config?.public?.enableAiChat === true"
+        :current-tab="tab ?? undefined"
+        :query-params="aiQueryParams"
+        :metrics="metrics"
+        :seats="seats"
+        :total-seats="seatsTotalCount"
+        :user-metrics="userMetrics"
+        :report-data="reportData"
+      />
+    </ClientOnly>
 
   </div>
 </template>

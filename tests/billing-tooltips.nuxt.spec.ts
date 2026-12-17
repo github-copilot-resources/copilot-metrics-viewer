@@ -70,7 +70,7 @@ describe('billing aggregate explanations', () => {
           expect(tooltip?.classList.contains('v-overlay--active')).toBe(true);
           expect(tooltip?.textContent).toContain(meaning);
         });
-        await control.trigger('blur');
+        await control.trigger('blur', { relatedTarget: document.body });
         focusVisible.mockRestore();
         await vi.waitFor(() => {
           expect(document.getElementById(tooltipId!)?.classList.contains('v-overlay--active')).toBe(false);

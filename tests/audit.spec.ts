@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
+import type { RequestEvent } from 'nuxt/server';
 import { emitAuditEvent } from '../server/utils/audit';
 
 const state = vi.hoisted(() => {
@@ -107,6 +108,25 @@ describe('emitAuditEvent', () => {
     expect(line).not.toContain('\n');
     expect(JSON.parse(line)).toMatchObject({ actor: 'anonymous', target: 'alice\nforged', userAgent: 'agent\nforged', detail: { value: 'x\ny' } });
     spy.mockRestore();
+  });
+
+  it('reads audit headers from portable OAuth request events', async () => {
+    setConfig({ auditLogEnabled: 'true' });
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const event: RequestEvent = {
+        req: new Request('http://localhost/auth/github', {
+          headers: { 'user-agent': 'oauth-test', 'x-request-id': 'oauth-request' },
+        }),
+        url: new URL('http://localhost/auth/github'),
+        res: { headers: new Headers() },
+        context: {},
+      };
+      await emitAuditEvent('auth.login.success', { action: 'login', outcome: 'allow' }, event);
+      expect(JSON.parse(spy.mock.calls[0]![0] as string)).toMatchObject({
+        userAgent: 'oauth-test', requestId: 'oauth-request',
+      });
+    } finally { spy.mockRestore(); }
   });
 
   it('redacts sensitive detail fields', async () => {

@@ -50,7 +50,7 @@ Always reference these instructions first and fallback to search or bash command
   - Builds successfully despite font provider connection warnings
   - Outputs to `.output/` directory
 - **Production preview**: Built server requires proper environment setup
-  - After build: `NUXT_SESSION_PASSWORD=something_long_and_random_thats_at_least_32_characters node .output/server/index.mjs`
+  - After build: `NUXT_APP_SECRET=something_long_and_random_thats_at_least_32_characters node .output/server/index.mjs`
   - **NOTE**: Health endpoints may not work correctly in built mode in some environments
   - **Recommendation**: Use `npm run dev` for development and testing validation scenarios
 
@@ -93,9 +93,9 @@ This ensures every bug has a regression guard before the fix lands.
 ## Environment Configuration
 
 ### Required Environment Variables
-- **NUXT_SESSION_PASSWORD**: Required, minimum 32 characters
+- **NUXT_APP_SECRET**: Required, minimum 32 characters. Docker also accepts legacy `NUXT_SESSION_PASSWORD`.
   - Used for session encryption
-  - Example: `NUXT_SESSION_PASSWORD=something_long_and_random_thats_at_least_32_characters`
+  - Example: `NUXT_APP_SECRET=something_long_and_random_thats_at_least_32_characters`
 
 ### GitHub Integration
 - **Mock mode (default)**: `NUXT_PUBLIC_IS_DATA_MOCKED=true`

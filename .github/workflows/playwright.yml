@@ -73,7 +73,7 @@ jobs:
         HOME: /root
       run: |
           CI=true \
-          NUXT_SESSION_PASSWORD=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
+          NUXT_APP_SECRET=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
           NUXT_PUBLIC_GITHUB_ORG=octodemo \
           NUXT_PUBLIC_IS_DATA_MOCKED=true \
           RUN_COMMAND='npm run preview' npx playwright test --grep-invert "@seed|@storage"
@@ -101,7 +101,7 @@ jobs:
       run: |
           docker run --rm --name playwright \
           -v $(pwd)/test-results-docker:/test-results \
-          -e NUXT_SESSION_PASSWORD=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
+          -e NUXT_APP_SECRET=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
           -e NUXT_PUBLIC_GITHUB_ORG=octodemo \
           -e NUXT_PUBLIC_IS_DATA_MOCKED=true \
           app:pw npx playwright test --grep-invert "@seed|@storage" --output=/test-results/results
@@ -142,7 +142,7 @@ jobs:
       run: npx playwright install --with-deps chromium
     - name: "Phase 1: Seed DB with mock data"
       run: |
-        NUXT_SESSION_PASSWORD=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
+        NUXT_APP_SECRET=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
         NUXT_PUBLIC_GITHUB_ORG=storage-test-org \
         NUXT_PUBLIC_IS_DATA_MOCKED=true \
         DATABASE_URL=postgresql://testuser:testpass@localhost:5432/copilot_metrics \
@@ -161,7 +161,7 @@ jobs:
         wait $SERVER_PID 2>/dev/null || true
     - name: "Phase 2: Verify dashboard reads from DB"
       run: |
-        NUXT_SESSION_PASSWORD=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
+        NUXT_APP_SECRET=foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo-foo \
         NUXT_PUBLIC_GITHUB_ORG=storage-test-org \
         NUXT_PUBLIC_IS_DATA_MOCKED=false \
         DATABASE_URL=postgresql://testuser:testpass@localhost:5432/copilot_metrics \

@@ -228,8 +228,10 @@ describe('audit call sites', () => {
     ['microsoft', () => import('../server/routes/auth/microsoft.get')],
   ])('audits %s OAuth errors without disclosing error details', async (provider, load) => {
     const handler = (await load()).default as unknown as { onError: (event: unknown, error: Error) => Promise<unknown> };
-    const event = makeEvent();
-    expect(await handler.onError(event, new Error('secret OAuth code'))).toBe('redirect');
+    const event = { ...makeEvent(), res: { status: 200, headers: new Headers() } };
+    await handler.onError(event, new Error('secret OAuth code'));
+    expect(event.res.status).toBe(302);
+    expect(event.res.headers.get('location')).toBe('/');
     expect(mockEmitAuditEvent).toHaveBeenCalledWith('auth.login.error', { action: 'login', outcome: 'deny', detail: { provider } }, event);
   });
 

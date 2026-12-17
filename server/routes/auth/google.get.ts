@@ -1,3 +1,4 @@
+import { sendRedirect } from 'nuxt/server'
 import { emitAuditEvent } from '../../utils/audit'
 import { createLogger } from '../../utils/logger'
 
@@ -25,7 +26,7 @@ export default defineOAuthGoogleEventHandler({
     }, event)
 
     // If no default org is configured, let the user pick via the org picker
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const defaultOrg = config.public.githubOrg || config.public.githubEnt
     if (!defaultOrg) {
       return sendRedirect(event, appURL('/select-org', event))

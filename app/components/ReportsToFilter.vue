@@ -228,7 +228,7 @@ watch(showSearch, (isVisible) => {
       <template #item="{ props: p, item }">
         <v-list-item v-bind="p">
           <template #subtitle>
-            <span class="text-caption">{{ item.raw.jobTitle ?? item.raw.userPrincipalName }}</span>
+            <span class="text-caption">{{ item.jobTitle ?? item.userPrincipalName }}</span>
           </template>
         </v-list-item>
       </template>

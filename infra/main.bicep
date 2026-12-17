@@ -59,7 +59,7 @@ var databaseUrl = 'postgresql://${postgresAdminLogin}:${postgresAdminPassword}@$
 var settings = concat(
   [
     {
-      name: 'NUXT_SESSION_PASSWORD'
+      name: 'NUXT_APP_SECRET'
       value: '${sessionPassword}-${guid(sessionPassword)}-${guid(sessionPassword)}'
       secret: true
     }
