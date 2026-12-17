@@ -187,7 +187,7 @@
                                     "secretRef": "github-token"
                                 },
                                 {
-                                    "name": "NUXT_SESSION_PASSWORD",
+                                    "name": "NUXT_APP_SECRET",
                                     "value": "[concat(uniqueString(resourceGroup().id),'-',uniqueString(resourceGroup().id),'-',uniqueString(resourceGroup().id))]"
                                 },
                                 {

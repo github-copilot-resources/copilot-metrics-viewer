@@ -1,3 +1,5 @@
+import type { SecureSessionData } from '#auth-utils';
+import { sendRedirect } from 'nuxt/server';
 import { emitAuditEvent } from '../../utils/audit';
 import { createLogger } from '../../utils/logger'
 
@@ -12,14 +14,16 @@ export default defineOAuthGitHubEventHandler({
       : ['read:user'],
   },
   async onSuccess(event, { user, tokens }) {
-    const config = useRuntimeConfig(event);
+    const config = useRuntimeConfig();
     const apiBaseUrl = config.githubApiBaseUrl || 'https://api.github.com';
 
     // Authorize before creating a session
-    if (!isUserAuthorized(event, { login: user.login, email: user.email })) {
+    if (!isUserAuthorized(event, { login: user.login, email: user.email ?? undefined })) {
       throw createError({ statusCode: 403, statusMessage: 'Access denied' })
     }
 
+    const sessionTokens: SecureSessionData['tokens'] = tokens;
+    const expiresIn = sessionTokens.expires_in;
     await setUserSession(event, {
       user: {
         login: user.login,
@@ -29,8 +33,10 @@ export default defineOAuthGitHubEventHandler({
         email: user.email ?? undefined,
       },
       secure: {
-        tokens,
-        expires_at: new Date(Date.now() + tokens.expires_in * 1000)
+        tokens: sessionTokens,
+        ...(typeof expiresIn === 'number' && Number.isFinite(expiresIn) && expiresIn > 0
+          ? { expires_at: new Date(Date.now() + expiresIn * 1000).toISOString() }
+          : {})
       }
     })
 

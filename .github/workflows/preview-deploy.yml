@@ -262,7 +262,7 @@ jobs:
               --ingress external --target-port 3000 \
               --min-replicas 1 --max-replicas 1 \
               --env-vars \
-                NUXT_SESSION_PASSWORD=${{ secrets.NUXT_SESSION_PASSWORD }} \
+                NUXT_APP_SECRET=${{ secrets.NUXT_APP_SECRET || secrets.NUXT_SESSION_PASSWORD }} \
                 NUXT_GITHUB_TOKEN=${{ secrets.PREVIEW_GITHUB_TOKEN }} \
                 NUXT_GITHUB_BILLING_TOKEN=${{ secrets.PREVIEW_GITHUB_BILLING_TOKEN }} \
                 NUXT_USAGE_ADMINS=${{ secrets.PREVIEW_USAGE_ADMINS }} \
@@ -285,7 +285,7 @@ jobs:
               --resource-group ${{ secrets.AZURE_RESOURCE_GROUP }} \
               --image ghcr.io/${{ github.repository }}-preview:preview-latest \
               --set-env-vars \
-                NUXT_SESSION_PASSWORD=${{ secrets.NUXT_SESSION_PASSWORD }} \
+                NUXT_APP_SECRET=${{ secrets.NUXT_APP_SECRET || secrets.NUXT_SESSION_PASSWORD }} \
                 NUXT_GITHUB_TOKEN=${{ secrets.PREVIEW_GITHUB_TOKEN }} \
                 NUXT_GITHUB_BILLING_TOKEN=${{ secrets.PREVIEW_GITHUB_BILLING_TOKEN }} \
                 NUXT_USAGE_ADMINS=${{ secrets.PREVIEW_USAGE_ADMINS }} \

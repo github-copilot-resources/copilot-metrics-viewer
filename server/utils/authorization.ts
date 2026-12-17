@@ -12,6 +12,8 @@
  */
 
 import { emitAuditEvent } from './audit';
+import type { H3Event } from 'h3';
+import type { RequestEvent } from 'nuxt/server';
 
 export interface AuthorizedIdentity {
   /** GitHub login or generic username (lowercase for comparison) */
@@ -75,10 +77,10 @@ export function checkAuthorization(
  * `setUserSession`, so unauthorized users never receive a session cookie.
  */
 export function isUserAuthorized(
-  event: Parameters<typeof useRuntimeConfig>[0],
+  event: H3Event | RequestEvent | undefined,
   identity: AuthorizedIdentity
 ): boolean {
-  const config = useRuntimeConfig(event)
+  const config = useRuntimeConfig(event && 'node' in event ? event : undefined)
   const authorizedUsers = (config.authorizedUsers as string | undefined) ?? ''
   const authorizedEmailDomains = (config.authorizedEmailDomains as string | undefined) ?? ''
   const allowed = checkAuthorization(identity, authorizedUsers, authorizedEmailDomains)
