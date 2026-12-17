@@ -54,7 +54,7 @@ USER node
 ENTRYPOINT [ "/entrypoint.sh" ]
 
 #----------------------------------- PW layer - not used in production
-FROM mcr.microsoft.com/playwright:v1.65.1-noble AS base-playwright
+FROM mcr.microsoft.com/playwright:v1.66.0-noble AS base-playwright
 
 WORKDIR /pw
 
