@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { randomBytes } from 'node:crypto'
 import { defineConfig, devices } from '@playwright/test'
 import type { ConfigOptions } from '@nuxt/test-utils/playwright'
 import { isCI } from 'std-env'
@@ -63,9 +64,14 @@ export default defineConfig<ConfigOptions>({
         },
     ],
 
-    webServer: {
-        command: process.env.RUN_COMMAND || 'npm run dev',
+    webServer: [{
+        command: `NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL=false ${process.env.RUN_COMMAND || 'npm run dev'}`,
         url: 'http://localhost:3000',
         reuseExistingServer: true,
-      },
+    }, {
+        command: `NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL=true NUXT_BUILD_DIR=node_modules/.cache/nuxt-billing-summary-e2e NITRO_PORT=3011 PORT=3011 ${process.env.RUN_COMMAND || (isCI ? 'node .output/server/index.mjs' : 'npm run dev')}`,
+        url: 'http://127.0.0.1:3011',
+        env: { NUXT_SESSION_PASSWORD: process.env.NUXT_SESSION_PASSWORD || randomBytes(32).toString('hex') },
+        reuseExistingServer: false,
+    }],
 })

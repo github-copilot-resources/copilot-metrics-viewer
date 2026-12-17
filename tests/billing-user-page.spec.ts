@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newDb, DataType } from 'pg-mem';
+import type { Pool } from 'pg';
 import { getStoredBillingUserPage } from '../server/services/billing-user-page';
 
 const { poolHolder } = vi.hoisted(() => ({ poolHolder: { pool: null as unknown } }));
@@ -67,6 +68,31 @@ describe('stored billing user pages', () => {
     expect(result.available && result.total).toBe(2);
     expect(result.available && result.rows.map(r => r.user)).toEqual(['alpha', 'unknown']);
     expect(result.available && result.rows[1]).toMatchObject({ netAmount: null });
+  });
+
+  it('filters stored users before sorting and pagination while keeping token rankings all-model', async () => {
+    await (poolHolder.pool as Pool).query(
+      `UPDATE user_day_metrics SET data = '{"totals_by_cli":{"token_usage":{"prompt_tokens_sum":50}}}' WHERE user_login = 'alpha'`,
+    );
+    for (let i = 0; i < 10; i++) {
+      await (poolHolder.pool as Pool).query(
+        `INSERT INTO billing_credit_usage VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        ['synthetic-ent', '2026-06-10', `later-${i}`, 'synthetic-org', 'two', i + 20, i + 20, i + 20, 0],
+      );
+    }
+    const result = await getStoredBillingUserPage({ ...input, model: 'two' });
+    expect(result.available).toBe(true);
+    if (!result.available) return;
+    expect(result.total).toBe(11);
+    expect(result.rows).toHaveLength(10);
+    const second = await getStoredBillingUserPage({ ...input, model: 'two', page: 2 });
+    expect(second.available && second.rows).toMatchObject([{ user: 'zed', credits: 8, models: 1 }]);
+    expect(result.topTokenUsers[0]).toMatchObject({ user: 'alpha', tokens: 50 });
+
+    const noMatches = await getStoredBillingUserPage({ ...input, model: 'missing' });
+    expect(noMatches).toMatchObject({ available: true, total: 0, rows: [] });
+    const team = await getStoredBillingUserPage({ ...input, model: 'two', membershipVersion: 'permitted-team' });
+    expect(team).toMatchObject({ available: true, total: 0, rows: [] });
   });
 
   it('does not require daily usage coverage or a covering import job; disables sorting when selected storage is empty', async () => {
