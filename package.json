@@ -31,7 +31,7 @@
     "unstorage": "^1.17.6",
     "vue": "latest",
     "vue-chartjs": "^5.3.2",
-    "vuetify": "^3.13.8",
+    "vuetify": "^4.3.6",
     "webfontloader": "^1.6.28"
   },
   "devDependencies": {

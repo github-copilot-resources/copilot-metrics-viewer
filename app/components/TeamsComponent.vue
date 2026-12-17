@@ -67,7 +67,7 @@
           prepend-inner-icon="mdi-domain"
         >
           <template #item="{ props, item }">
-            <v-list-item v-bind="props" :title="item.raw.name" :subtitle="item.raw.login" />
+            <v-list-item v-bind="props" :title="item.name" :subtitle="item.login" />
           </template>
           <template v-if="selectedOrg" #append-inner>
             <v-tooltip text="Switch to org view" location="top">
@@ -109,10 +109,10 @@
           class="flex-grow-1"
         >
           <template #item="{ props, item }">
-            <v-list-item v-bind="props" :title="item.raw.name" :subtitle="item.raw.description" />
+            <v-list-item v-bind="props" :title="item.name" :subtitle="item.description" />
           </template>
           <template #chip="{ props, item }">
-            <v-chip v-bind="props" class="select-chip" :text="item.raw.name" closable />
+            <v-chip v-bind="props" class="select-chip" :text="item.name" closable />
           </template>
         </v-autocomplete>
         <div class="d-flex align-center gap-4 flex-shrink-0 mt-1 ml-2">

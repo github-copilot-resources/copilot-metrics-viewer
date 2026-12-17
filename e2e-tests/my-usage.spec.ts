@@ -70,13 +70,13 @@ test('named personal chart layouts preserve keyboard selection and rendered layo
     await page.keyboard.press('Enter');
     await expect(single).toHaveAttribute('aria-pressed', 'true');
     await expect(two).toHaveAttribute('aria-pressed', 'false');
-    await expect(container.locator('.v-col-md-6')).toHaveCount(0);
+    await expect(container.locator('.v-col--cols-md-6')).toHaveCount(0);
     await page.keyboard.press('Tab');
     await expect(two).toBeFocused();
     await page.keyboard.press('Space');
     await expect(two).toHaveAttribute('aria-pressed', 'true');
     await expect(single).toHaveAttribute('aria-pressed', 'false');
-    await expect(container.locator('.v-col-md-6').first()).toBeVisible();
+    await expect(container.locator('.v-col--cols-md-6').first()).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(full).toBeFocused();
     await page.keyboard.press('Enter');
