@@ -17,7 +17,7 @@
     "test:e2e": "npx playwright test"
   },
   "dependencies": {
-    "@azure/msal-browser": "^5.31.0",
+    "@azure/msal-browser": "^5.32.0",
     "@nuxt/eslint": "^1.17.0",
     "chart.js": "^4.6.3",
     "consola": "^3.4.2",
