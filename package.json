@@ -22,7 +22,7 @@
     "chart.js": "^4.6.3",
     "consola": "^3.4.2",
     "date-holidays": "^4.0.1",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.6.4",
     "pg": "^8.23.1",
