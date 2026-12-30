@@ -6,11 +6,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closePool, getPool, initSchema } from '../server/storage/db';
-import { aggregateForBilling } from '../server/services/billing-credit-reader';
+import { aggregateForBilling, aggregateForBillingByUser, resolveWindow } from '../server/services/billing-credit-reader';
 import { parseBillingCsv } from '../server/services/billing-csv-parser';
 import { deleteBillingCreditRowsForRange, upsertBillingCreditRows } from '../server/storage/billing-credit-usage-storage';
 import { createBillingCsvJob, getBillingCsvJob } from '../server/storage/billing-csv-sync-status-storage';
 import { runBillingCsvIngester } from '../server/services/billing-csv-ingester';
+import { getStoredBillingUserPage } from '../server/services/billing-user-page';
 
 let container = '';
 const tokenColumns = ['input', 'output', 'cache_read', 'cache_write'] as const;
@@ -74,6 +75,35 @@ describe('monthly quota in real PostgreSQL', () => {
     });
     expect(tie.monthlyQuota).toBe(1900);
     await pool.query('TRUNCATE billing_credit_usage');
+  });
+});
+
+describe('model-filtered stored billing in real PostgreSQL', () => {
+  it('filters before pagination without filtering all-model token rankings', async () => {
+    await initSchema();
+    const pool = getPool();
+    await pool.query('TRUNCATE billing_credit_usage, user_day_metrics, billing_csv_sync_status');
+    await pool.query(`
+      INSERT INTO user_day_metrics(scope, identifier, user_login, metrics_date, data) VALUES
+      ('organization', 'test-org', 'alice', '2026-06-10', '{"totals_by_cli":{"token_usage":{"prompt_tokens_sum":30}}}'),
+      ('organization', 'test-org', 'bob', '2026-06-10', '{}');
+      INSERT INTO billing_credit_usage(enterprise, date, product, sku, username, organization, model, quantity, gross_amount, net_amount)
+      VALUES ('test-ent', '2026-06-10', 'copilot', 'credits', 'alice', 'test-org', 'model-a', 10, 10, 10),
+        ('test-ent', '2026-06-10', 'copilot', 'credits', 'bob', 'test-org', 'model-b', 5, 5, 5);
+    `);
+    const input = {
+      enterprise: 'test-ent', scope: 'organization' as const, identifier: 'test-org',
+      window: { startDate: '2026-06-01', endDate: '2026-06-30', timePeriod: { year: 2026, month: 6 } },
+      page: 1, limit: 10, sort: 'netAmount', order: 'desc' as const, aliases: {},
+    };
+    const result = await getStoredBillingUserPage({ ...input, model: 'model-b' });
+    expect(result).toMatchObject({
+      available: true, total: 1, rows: [{ user: 'bob', credits: 5 }],
+    });
+    expect(result.available && result.topTokenUsers[0]).toMatchObject({ user: 'alice', tokens: 30 });
+    expect(await getStoredBillingUserPage({ ...input, model: 'absent' }))
+      .toMatchObject({ available: true, total: 0, rows: [] });
+    await pool.query('TRUNCATE billing_credit_usage, user_day_metrics, billing_csv_sync_status');
   });
 });
 
@@ -249,6 +279,28 @@ describe('large billing CSV upsert in real isolated PostgreSQL', () => {
     expect(await upsertBillingCreditRows(rows)).toBe(4000);
     const { rows: counted } = await pool.query('SELECT COUNT(*)::int AS n FROM billing_credit_usage');
     expect(counted[0].n).toBe(4000);
+  });
+});
+
+describe('model-filtered per-user reads in real PostgreSQL', () => {
+  it('filters before returning the requested roster and keeps alias mapping', async () => {
+    await initSchema();
+    await getPool().query('TRUNCATE billing_credit_usage');
+    const enterprise = 'synthetic-model-filter';
+    const date = '2026-10-25';
+    await upsertBillingCreditRows([
+      { ...row, enterprise, date, username: 'billing-alias', model: "model'quoted" },
+      { ...row, enterprise, date, username: 'billing-alias', model: 'other-model' },
+      { ...row, enterprise, date, username: 'other-user', model: 'other-model' },
+    ]);
+    process.env.NUXT_BILLING_USER_ALIASES = '{"billing-alias":"canonical"}';
+    try {
+      const result = await aggregateForBillingByUser(enterprise, resolveWindow({ year: 2026, month: 10 }), ['canonical', 'other-user'], { model: "model'quoted" });
+      expect(result.usageItems).toHaveLength(1);
+      expect(result.usageItems[0]).toMatchObject({ user: 'canonical', model: "model'quoted" });
+    } finally {
+      delete process.env.NUXT_BILLING_USER_ALIASES;
+    }
   });
 });
 

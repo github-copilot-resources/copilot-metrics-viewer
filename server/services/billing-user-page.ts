@@ -49,11 +49,14 @@ export async function getStoredBillingUserPage(input: PageInput): Promise<Billin
     ${start ? `AND metrics_date >= ${bind(start)}::date` : ''}
     ${end ? `AND metrics_date <= ${bind(end)}::date` : ''}`;
   const membership = input.membershipVersion ? bind(input.membershipVersion) : null;
-  const billingWhere = `enterprise = ${bind(input.enterprise)}
+  const billingScopeWhere = `enterprise = ${bind(input.enterprise)}
     AND date BETWEEN ${bind(input.window.startDate)}::date AND ${bind(input.window.endDate)}::date
-    ${input.scope === 'organization' ? `AND lower(organization) = lower(${bind(input.identifier)})` : ''}
+    ${input.scope === 'organization' ? `AND lower(organization) = lower(${bind(input.identifier)})` : ''}`;
+  const billingWhere = `${billingScopeWhere}
     ${input.model ? `AND model = ${bind(input.model)}` : ''}
     ${input.sku ? `AND sku = ${bind(input.sku)}` : ''}`;
+  const filtered = Boolean(input.model || input.sku);
+  const join = filtered ? 'INNER JOIN' : 'LEFT JOIN';
   const username = 'lower(btrim(username))';
   const aliases = Object.entries(input.aliases);
   const canonical = aliases.length
@@ -78,16 +81,18 @@ export async function getStoredBillingUserPage(input: PageInput): Promise<Billin
       COUNT(DISTINCT NULLIF(model, '')) AS models
     FROM billing_credit_usage WHERE ${billingWhere} AND btrim(username) <> ''
     GROUP BY ${canonical}
+  ), billing_coverage AS (
+    SELECT 1 FROM billing_credit_usage WHERE ${billingScopeWhere} AND btrim(username) <> '' LIMIT 1
   )`;
   const { rows: counts } = await pool.query(`${ctes}
-    SELECT count(*) AS total FROM roster
-    UNION ALL SELECT count(*) AS total FROM billing`, params);
+    SELECT count(*) AS total FROM roster r ${filtered ? 'INNER JOIN billing b ON b.login = r.login' : ''}
+    UNION ALL SELECT count(*) AS total FROM billing_coverage`, params);
   if (!Number(counts[1]?.total)) {
     return { available: false, reason: 'Import billing for this scope and period to enable Credits, Gross, Net and Models sorting.' };
   }
   const { rows } = await pool.query(`${ctes}
     SELECT r.login, r.tokens, b.credits, b.gross_amount, b.net_amount, b.models
-    FROM roster r LEFT JOIN billing b ON b.login = r.login
+    FROM roster r ${join} billing b ON b.login = r.login
     ORDER BY ${SORT_COLUMNS[input.sort]} ${input.order.toUpperCase()} NULLS LAST, r.login ASC
     LIMIT ${bind(input.limit)} OFFSET ${bind((input.page - 1) * input.limit)}`, params);
   const { rows: topTokens } = await pool.query(`${ctes}

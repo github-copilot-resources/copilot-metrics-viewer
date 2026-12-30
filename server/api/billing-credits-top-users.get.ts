@@ -56,7 +56,10 @@ export default defineEventHandler(async (event): Promise<TopBillingUsersResponse
   }
 
   if (options.isDataMocked) {
-    return topUsersFromMock(mockBilling as BillingCreditsResponse, limit, metric);
+    return topUsersFromMock(mockBilling as BillingCreditsResponse, limit, metric, {
+      model: query.model ? String(query.model) : undefined,
+      sku: query.sku ? String(query.sku) : undefined,
+    });
   }
 
   const billingEnterprise = ((config.billingEnterprise as string | undefined) || '').trim();
@@ -115,9 +118,11 @@ function topUsersFromMock(
   mock: BillingCreditsResponse,
   limit: number,
   metric: NonNullable<TopBillingUsersOptions['metric']>,
+  filters: { model?: string; sku?: string },
 ): TopBillingUsersResponse {
   const byUser = new Map<string, { user: string; credits: number; grossAmount: number; netAmount: number; models: Set<string> }>();
   for (const item of mock.usageItems ?? []) {
+    if ((filters.model && item.model !== filters.model) || (filters.sku && item.sku !== filters.sku)) continue;
     const user = (item.user || '').trim();
     if (!user) continue;
     const key = user.toLowerCase();

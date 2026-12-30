@@ -201,6 +201,41 @@ describe('billing cache scope isolation', () => {
     expect(wrapper.text()).toContain('Imported data may be incomplete or out of date.');
   });
 
+  it('reloads stored pages for the selected model and resets the page when the filter changes', async () => {
+    useFetchMock.mockImplementation(async () => ({
+      data: ref({ usageItems: [] }), pending: ref(false), error: ref(null),
+    }));
+    const fetch = vi.fn().mockImplementation((_url, { query }) => Promise.resolve({
+      available: true, total: query.model ? 1 : 20,
+      window: { startDate: '2026-06-01', endDate: '2026-06-30' },
+      lastImportAt: null, topTokenUsers: [],
+      rows: [{ user: query.model ? 'filtered-user' : 'all-models-user', credits: 1, grossAmount: 1, netAmount: 1, models: 1, tokens: 0 }],
+    }));
+    vi.stubGlobal('$fetch', fetch);
+    wrapper = await mountSuspended(BillingCreditsViewer, {
+      global: { stubs: { VMain: { template: '<main><slot /></main>' }, VDataTable: true, VDataTableServer: true, Bar: true } },
+    });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      selectedModel: string | null;
+      onTableOptions: (options: { page: number; itemsPerPage: number; sortBy: { key: string; order: 'desc' }[] }) => void;
+      perUserPageRows: { user: string }[];
+      tableOptions: { page: number };
+    };
+    vm.onTableOptions({ page: 2, itemsPerPage: 25, sortBy: [{ key: 'netAmount', order: 'desc' }] });
+    await flushPromises();
+    vm.selectedModel = 'two';
+    await flushPromises();
+    expect(fetch.mock.lastCall?.[1].query).toMatchObject({ model: 'two', page: '1', sort: 'netAmount' });
+    expect(vm.tableOptions.page).toBe(1);
+    expect(vm.perUserPageRows.map(row => row.user)).toEqual(['filtered-user']);
+
+    vm.selectedModel = null;
+    await flushPromises();
+    expect(fetch.mock.lastCall?.[1].query).not.toHaveProperty('model');
+    expect(vm.perUserPageRows.map(row => row.user)).toEqual(['all-models-user']);
+  });
+
   it.each([
     'Sync team membership to enable safely scoped stored billing sorting.',
     'Stored billing sorting is not available for reports-to groups. User and Tokens sorting still works.',

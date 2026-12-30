@@ -112,4 +112,10 @@ describe('billing top users HTTP → global aggregation → chart contract', () 
     const unavailable = await fetch(base, { headers: { 'x-test-role': 'admin' } });
     expect(unavailable.status).toBe(409);
   });
+
+  it('applies the selected model to mock top-spender rankings', async () => {
+    const response = await fetch(`${base}&isDataMocked=true&model=not-a-model`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ users: [] });
+  });
 });

@@ -55,12 +55,19 @@ export default defineConfig<ConfigOptions>({
       },
     },
   ],
-  webServer: {
-    command: 'NITRO_PORT=3000 node /app/server/index.mjs',
+  webServer: [{
+    command: 'NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL=false NITRO_PORT=3000 node /app/server/index.mjs',
     url: 'http://127.0.0.1:3000',
     cwd: '/app',
     reuseExistingServer: false,
     stderr: 'pipe',
     stdout: 'pipe'
-  },
+  }, {
+    command: 'NUXT_PUBLIC_BILLING_SUMMARY_FOR_ALL=true NITRO_PORT=3011 node /app/server/index.mjs',
+    url: 'http://127.0.0.1:3011',
+    cwd: '/app',
+    reuseExistingServer: false,
+    stderr: 'pipe',
+    stdout: 'pipe'
+  }],
 });
